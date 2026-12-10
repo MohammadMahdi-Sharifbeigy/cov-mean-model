@@ -250,7 +250,12 @@ def filter_task_vars(prep, selected_vars=None):
         
     return X_dense, X_sparse
 
-def generate_step4_random_latent_bias(prep, lambda_hat, n_latents=3, latent_strength=0.4, seed=SEED):
+def generate_step4_random_latent_bias(prep, lambda_hat, n_latents=3, latent_strength=0.4, seed=SEED, return_noise=False):
+    """
+    return_noise=True also returns the injected shared noise: the Gaussian log-gain log_perturbation broadcast to
+    (T, N, K) (one value per trial and unit, the same in every bin), as steps 5 and 6 return their Gaussian noise.
+    The random draws and the returned spike counts are identical with return_noise=False or True.
+    """
     rng = np.random.default_rng(seed)
     T, N, K = lambda_hat.shape
     
@@ -271,7 +276,11 @@ def generate_step4_random_latent_bias(prep, lambda_hat, n_latents=3, latent_stre
     modulated_lambda = np.clip(modulated_lambda, 1e-8, 1000.0)
     
     synth = rng.poisson(lam=modulated_lambda).astype(float)
-    return synth * prep.get('spike_scale', 1.0)
+    synth_out = synth * prep.get('spike_scale', 1.0)
+
+    if return_noise:
+        return synth_out, np.broadcast_to(log_perturbation, lambda_hat.shape).copy()
+    return synth_out
 
 # =========================================================================
 # Step 5a: Deep Mean Model Noise Correlation Extraction & Injection

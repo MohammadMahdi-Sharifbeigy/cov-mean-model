@@ -589,28 +589,17 @@ class ConditionalGaussian(Model):
         return conditioned_mean
     
     def __predict_by_others(self, mean, cov, y):
-        nr_others = self.n_units - 1
-        y_flat = y.flatten()
-        mean_flat = mean.flatten()
-        conditioned_mean = mean.clone().reshape((-1, self.n_units))
-    
-        for t in range(conditioned_mean.shape[0]):
-            time_indices = torch.arange(t * self.n_units, (t + 1) * self.n_units, device=mean.device)
-            conditioned_indices = time_indices.unsqueeze(0).repeat(self.n_units, 1)
-            conditioned_indices = conditioned_indices[~torch.eye(self.n_units, dtype=torch.bool, device=mean.device)].reshape(self.n_units, nr_others)
-    
-            product_indices = torch.stack((
-                conditioned_indices.flatten().repeat_interleave(nr_others).reshape(self.n_units, nr_others, nr_others),
-                conditioned_indices.unsqueeze(1).repeat(1, nr_others, 1)
-            ), dim=-1)
-    
-            cross_cov = cov[time_indices.unsqueeze(-1), conditioned_indices].unsqueeze(1)
-            partial_cov = cov[product_indices[..., 0], product_indices[..., 1]].reshape(self.n_units, nr_others, nr_others)
-            diff = (y_flat[conditioned_indices] - mean_flat[conditioned_indices]).unsqueeze(-1)
-    
-            conditioned_mean[t] += torch.matmul(torch.matmul(cross_cov, torch.linalg.inv(partial_cov)), diff).reshape(self.n_units)
-        
-        return conditioned_mean
+        # Same result as conditioning each unit on the other units of its bin, but with one inverse per bin:
+        # E[y_k | y_-k] = mu_k - (1 / P_kk) * sum_{j != k} P_kj (y_j - mu_j), with P the inverse of the bin's covariance block
+        bin_indices = torch.arange(self.n_bins, device=mean.device)
+        bin_cov = cov.reshape(self.n_bins, self.n_units, self.n_bins, self.n_units)[bin_indices, :, bin_indices, :]
+        precision = torch.linalg.inv(bin_cov)
+        precision_diag = torch.diagonal(precision, dim1=-2, dim2=-1)
+
+        diff = (y - mean).reshape((-1, self.n_units))
+        off_diag_update = torch.matmul(precision, diff.unsqueeze(-1)).squeeze(-1) - precision_diag * diff
+
+        return mean.reshape((-1, self.n_units)) - off_diag_update / precision_diag
     
     def __predict_by_past_and_others(self, mean, cov, y, max_t_past_prediction=None):
         nr_others = self.n_units - 1

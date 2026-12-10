@@ -1092,6 +1092,7 @@ def plot_spike_summary(
     cmap="viridis",
     figsize=(8, 5),
     show=False,
+    plot=True,
 ):
     to_numpy = lambda x: (
         x.detach().cpu().numpy()
@@ -1260,6 +1261,9 @@ def plot_spike_summary(
     trials_to_remove = np.where(
         bad_trials,
     )[0]
+
+    if not plot:
+        return trials_to_remove, units_to_remove
 
     unit_tick_idx = np.linspace(
         0,
@@ -2823,6 +2827,12 @@ def plot_shap(
         raise ValueError("unit_names must contain one name per unit.")
 
 
+    if not np.isfinite(shap_values).any():
+        # e.g. the Pearson r of an input that is constant over the explained trials is undefined (0/0) everywhere
+        print(f"Skipped {file_name}: all values are NaN (the correlation is undefined)")
+        return None
+
+
     if center_zero:
         vmin = -np.nanmax(np.abs(shap_values))
         vmax = np.nanmax(np.abs(shap_values))
@@ -3663,3 +3673,244 @@ def plot_task_tuning_maps(
     else:
         plt.close(fig)
     return fig
+
+
+# ======================================================================================================================
+# Multi-session real-data analysis (mean-cov-model-real-analysis.ipynb)
+# ======================================================================================================================
+_SESSION_WHITE_RED = LinearSegmentedColormap.from_list("white_to_shap_red", ["white", "#FFB3C7", "#FF0051"])
+_SESSION_BLUE_RED = LinearSegmentedColormap.from_list("blue_to_red", ["#008BFB", "#FFFFFF", "#FF0051"])
+
+SESSION_MAP_KINDS = {
+    "abs_shap": {"cmap": _SESSION_WHITE_RED, "center": False, "cbar": "Mean |SHAP|\n(null-standardized)", "bottom": "Mean\n|SHAP|"},
+    "pearson": {"cmap": _SESSION_BLUE_RED, "center": True, "cbar": "Pearson r", "bottom": "Mean r"},
+}
+SESSION_MAP_SUBTITLE = "Rows: sessions (mean over units). Bottom: mean and 95% CI across sessions"
+
+
+def order_sessions(labels):
+    """Tony sessions first, then Gin, each by date. Returns (ordered labels, short row labels, [[group, size], ...])."""
+    import re
+    from datetime import datetime
+
+    pattern = re.compile(r"^(?P<monkey>[A-Za-z]+)_(?P<date>\d{2}[A-Za-z]{3}\d{2})_block(?P<block>\d+)$")
+    rows = []
+    for label in labels:
+        m = pattern.match(label)
+        if m is None:
+            rows.append((2, datetime.max, 0, label, label, "Other"))
+            continue
+        rows.append((0 if m["monkey"] == "Tony" else 1, datetime.strptime(m["date"], "%d%b%y"), int(m["block"]), label,
+                     m["date"] + (f" b{m['block']}" if int(m["block"]) != 1 else ""), m["monkey"]))
+    rows.sort(key=lambda r: r[:3])
+    groups = []
+    for r in rows:
+        if not groups or groups[-1][0] != r[5]:
+            groups.append([r[5], 0])
+        groups[-1][1] += 1
+    return [r[3] for r in rows], [r[4] for r in rows], groups
+
+
+def _session_interval(values):
+    """Mean over sessions and the half width of the 95% interval across sessions (t distribution). values: sessions x bins."""
+    from scipy import stats as _stats
+
+    n = values.shape[0]
+    mean = np.nanmean(values, axis=0)
+    if n < 2:
+        return mean, np.zeros_like(mean)
+    sem = np.nanstd(values, axis=0, ddof=1) / np.sqrt(n)
+    return mean, _stats.t.ppf(0.975, n - 1) * sem
+
+
+def _draw_session_map(fig, cell, session_series, session_abs_series, kind, title, bin_times, show_labels=True):
+    """One variable over all sessions: sessions x time map (mean over the units of a session), the time mean of every session on
+    the left and the mean over sessions with its 95% interval at the bottom (the layout of plot_shap, sessions in place of units).
+    session_series: {session label: (bins,)}; session_abs_series: same for the absolute Pearson r (used for kind 'pearson')."""
+    spec = SESSION_MAP_KINDS[kind]
+    labels, short, groups = order_sessions(list(session_series))
+    matrix = np.stack([np.asarray(session_series[l], dtype=float) for l in labels])
+    n_sessions = matrix.shape[0]
+    dt = float(np.median(np.diff(bin_times)))
+    extent = [bin_times[0] - dt / 2, bin_times[-1] + dt / 2, n_sessions - 0.5, -0.5]
+
+    inner = cell.subgridspec(2, 3, width_ratios=[0.28, 1, 0.05], height_ratios=[1, 0.3], wspace=0.05, hspace=0.05)
+    ax_main = fig.add_subplot(inner[0, 1])
+    ax_left = fig.add_subplot(inner[0, 0], sharey=ax_main)
+    ax_cbar = fig.add_subplot(inner[0, 2])
+    ax_bottom = fig.add_subplot(inner[1, 1], sharex=ax_main)
+    for corner in (inner[1, 0], inner[1, 2]):
+        fig.add_subplot(corner).axis("off")
+
+    if spec["center"]:
+        limit = max(float(np.nanpercentile(np.abs(matrix), 99)), np.finfo(float).eps)
+        vmin, vmax = -limit, limit
+    else:
+        vmin, vmax = 0.0, max(float(np.nanpercentile(matrix, 99)), np.finfo(float).eps)
+    im = ax_main.imshow(matrix, aspect="auto", origin="upper", interpolation="nearest", cmap=spec["cmap"],
+                        vmin=vmin, vmax=vmax, extent=extent)
+    ax_main.set_title(title, y=1.02)
+    ax_main.tick_params(axis="both", labelbottom=False, left=False, labelleft=False, bottom=False)
+    ax_main.spines[["top", "right"]].set_visible(False)
+
+    rows_idx = np.arange(n_sessions)
+    time_mean = np.nanmean(matrix, axis=1)
+    ax_left.axvline(0, color="black", linewidth=0.8, zorder=0)
+    ax_left.hlines(rows_idx, 0, time_mean, color="black", linewidth=1.0, zorder=1)
+    ax_left.scatter(time_mean, rows_idx, color="black", s=9, zorder=2)
+    reach = max(float(np.nanmax(np.abs(time_mean))), np.finfo(float).eps) * 1.1
+    ax_left.set_xlim(-reach if spec["center"] else 0, reach)
+    ax_left.set_xlabel("Time mean", fontsize=7)
+    ax_left.tick_params(axis="x", labelsize=6)
+    ax_left.spines[["top", "right"]].set_visible(False)
+    if show_labels:
+        ax_left.set_yticks(rows_idx, short, fontsize=5.5)
+        start = 0
+        for name, size in groups:
+            ax_left.annotate(name, xy=(-0.95, start + (size - 1) / 2), xycoords=("axes fraction", "data"), rotation=90,
+                             ha="center", va="center", fontsize=8, annotation_clip=False)
+            start += size
+    else:
+        ax_left.tick_params(axis="y", left=False, labelleft=False)
+    edge = 0
+    for _, size in groups[:-1]:
+        edge += size
+        for axis in (ax_main, ax_left):
+            axis.axhline(edge - 0.5, color="black", linewidth=0.6, linestyle=(0, (4, 3)))
+
+    mean, half = _session_interval(matrix)
+    ax_bottom.axvline(0, color="grey", linewidth=0.7, linestyle="--", zorder=0)
+    ax_main.axvline(0, color="grey", linewidth=0.7, linestyle="--")
+    if spec["center"]:
+        ax_bottom.axhline(0, color="black", linewidth=0.7, zorder=0)
+    ax_bottom.fill_between(bin_times, mean - half, mean + half, color="0.55", alpha=0.35, linewidth=0)
+    ax_bottom.plot(bin_times, mean, color="black", linewidth=1.5)
+    if spec["center"] and session_abs_series is not None:
+        strength = np.nanmean(np.stack([np.asarray(session_abs_series[l], dtype=float) for l in labels]), axis=0)
+        ax_bottom.plot(bin_times, strength, color="0.4", linewidth=1.0, linestyle="--")
+    ax_bottom.set_xlabel("Time from press (s)", fontsize=8)
+    ax_bottom.set_ylabel(spec["bottom"], fontsize=7)
+    ax_bottom.tick_params(axis="both", labelsize=6)
+    ax_bottom.spines[["top", "right"]].set_visible(False)
+
+    cbar = fig.colorbar(im, cax=ax_cbar)
+    cbar.set_label(spec["cbar"], fontsize=7)
+    cbar.ax.tick_params(labelsize=6)
+
+
+def plot_shap_sessions(
+    session_series,
+    bin_times,
+    kind,
+    title,
+    file_name,
+    file_path,
+    session_abs_series=None,
+    figsize=(5.6, 6.2),
+    show=False,
+):
+    """All sessions for one variable. kind: 'abs_shap' (white-red map of the mean |SHAP|) or 'pearson' (blue-red map of r)."""
+    fig = plt.figure(figsize=figsize, layout="constrained")
+    _draw_session_map(fig, fig.add_gridspec(1, 1)[0, 0], session_series, session_abs_series, kind, title, bin_times)
+    subtitle = SESSION_MAP_SUBTITLE + ("; dashed: mean absolute r" if kind == "pearson" else "")
+    fig.suptitle(subtitle, fontsize=7, color="0.35")
+    if show:
+        plt.show()
+    return save_figure(fig, file_name, file_path)
+
+
+def plot_shap_sessions_composite(
+    series_by_variable,
+    abs_series_by_variable,
+    bin_times,
+    kind,
+    titles,
+    file_name,
+    file_path,
+    figsize=(13.5, 10.5),
+    show=False,
+):
+    """Six variables (2 x 3) over all sessions. series_by_variable / titles: dicts keyed by variable, in plotting order."""
+    fig = plt.figure(figsize=figsize, layout="constrained")
+    grid = fig.add_gridspec(2, 3, wspace=0.12, hspace=0.08)
+    for i, variable in enumerate(series_by_variable):
+        abs_series = None if abs_series_by_variable is None else abs_series_by_variable[variable]
+        _draw_session_map(fig, grid[i // 3, i % 3], series_by_variable[variable], abs_series, kind, titles[variable],
+                          bin_times, show_labels=(i % 3 == 0))
+    subtitle = SESSION_MAP_SUBTITLE + ("; dashed: mean absolute r" if kind == "pearson" else "")
+    fig.suptitle(subtitle, fontsize=8, color="0.35")
+    if show:
+        plt.show()
+    return save_figure(fig, file_name, file_path)
+
+
+def plot_variable_selectivity_ranked(
+    variable_selectivity,
+    significant,
+    color,
+    title,
+    filename,
+    filepath,
+    knee=None,
+    min_effect=None,
+    show=False,
+):
+    """Ranked null-standardized selectivity (weakest to strongest unit): faint before the first significant unit, solid after.
+    With `knee` (see find_knee) the two fitted lines and the knee are drawn; `min_effect` is drawn as a dotted line."""
+    effect = np.asarray(variable_selectivity, dtype=float)
+    significant = np.asarray(significant, dtype=bool)
+    order = np.argsort(effect)
+    y, sig = effect[order], significant[order]
+    x = np.arange(1, len(y) + 1)
+    split = int(np.argmax(sig)) if sig.any() else len(sig) - 1
+    fig, ax = plt.subplots(1, 1, figsize=(4.4, 4), layout="constrained")
+    ax.plot(x[: split + 1], y[: split + 1], color=color, linewidth=2.5, alpha=0.3)
+    ax.plot(x[split:], y[split:], color=color, linewidth=2.5, alpha=1.0)
+    if min_effect is not None:
+        ax.axhline(min_effect, color="grey", linewidth=0.8, linestyle=":")
+    if knee is not None:
+        k = knee["rank"]
+        ax.plot(x[:k], np.polyval(knee["left"], x[:k]), color="k", linewidth=1, linestyle="--")
+        ax.plot(x[k - 1:], np.polyval(knee["right"], x[k - 1:]), color="k", linewidth=1, linestyle="--")
+        ax.plot([knee["rank"]], [knee["effect"]], marker="o", color="k", markersize=5)
+        ax.annotate(f"knee: unit {knee['rank']}", (knee["rank"], knee["effect"]), textcoords="offset points",
+                    xytext=(6, -12), fontsize=7)
+    ax.set_xlabel("Units")
+    ax.set_ylabel("Effect size")
+    ax.set_xlim(1, len(y))
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.suptitle(title)
+    if show:
+        plt.show()
+    return save_figure(fig, filename, filepath)
+
+
+def plot_variable_selectivity_effects(
+    variable_selectivity,
+    significant,
+    color,
+    title,
+    filename,
+    filepath,
+    min_effect=None,
+    knee_effect=None,
+    bins=20,
+    show=False,
+):
+    """Histogram of the null-standardized effect size of every unit for one variable, with the minimum effect (dotted) and the
+    effect size at the knee (dashed); used to choose the thresholds of a session."""
+    effect = np.asarray(variable_selectivity, dtype=float)
+    fig, ax = plt.subplots(1, 1, figsize=(4, 3.4), layout="constrained")
+    ax.hist(effect[np.isfinite(effect)], bins=bins, color=color, alpha=0.8)
+    if min_effect is not None:
+        ax.axvline(min_effect, color="k", linestyle=":", linewidth=1.2)
+    if knee_effect is not None:
+        ax.axvline(knee_effect, color="tab:orange", linestyle="--", linewidth=1.2)
+    ax.set_xlabel("Effect size")
+    ax.set_ylabel("Units")
+    ax.set_title(f"{int(np.sum(significant))} of {len(effect)} units significant", fontsize=9)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.suptitle(title)
+    if show:
+        plt.show()
+    return save_figure(fig, filename, filepath)

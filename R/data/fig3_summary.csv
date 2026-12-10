@@ -1,0 +1,41 @@
+model,variable,statistic,value
+single run,tslp,R2 (pooled),0.7297415112976854
+single run,tslp,slope (model on true),0.7333748380619441
+single run,tslp,pattern r (mean |SHAP| maps),0.8139620328621202
+single run,tslp,sign correct (all cells),0.7963659147869674
+single run,tslp,sign correct (variance-weighted),0.9623251028753798
+single run,tslp,sign correct (effect quintile 1),0.5642633228840125
+single run,tslp,sign correct (effect quintile 2),0.7084639498432602
+single run,tslp,sign correct (effect quintile 3),0.8307210031347962
+single run,tslp,sign correct (effect quintile 4),0.8996865203761756
+single run,tslp,sign correct (effect quintile 5),0.978125
+single run,rew,R2 (pooled),0.8726717120774493
+single run,rew,slope (model on true),0.8691377523616434
+single run,rew,pattern r (mean |SHAP| maps),0.9256496335012764
+single run,rew,sign correct (all cells),0.7957393483709273
+single run,rew,sign correct (variance-weighted),0.981545368770133
+single run,rew,sign correct (effect quintile 1),0.5736677115987461
+single run,rew,sign correct (effect quintile 2),0.6927899686520376
+single run,rew,sign correct (effect quintile 3),0.7962382445141066
+single run,rew,sign correct (effect quintile 4),0.9216300940438872
+single run,rew,sign correct (effect quintile 5),0.99375
+ensemble,tslp,R2 (pooled),0.7658853572071402
+ensemble,tslp,slope (model on true),0.7272194701929828
+ensemble,tslp,pattern r (mean |SHAP| maps),0.8299528770048701
+ensemble,tslp,sign correct (all cells),0.7894736842105263
+ensemble,tslp,sign correct (variance-weighted),0.9629844910826383
+ensemble,tslp,sign correct (effect quintile 1),0.5329153605015674
+ensemble,tslp,sign correct (effect quintile 2),0.7053291536050157
+ensemble,tslp,sign correct (effect quintile 3),0.8181818181818182
+ensemble,tslp,sign correct (effect quintile 4),0.9153605015673981
+ensemble,tslp,sign correct (effect quintile 5),0.975
+ensemble,rew,R2 (pooled),0.8989921758689468
+ensemble,rew,slope (model on true),0.8862312656463185
+ensemble,rew,pattern r (mean |SHAP| maps),0.936433352360388
+ensemble,rew,sign correct (all cells),0.8245614035087719
+ensemble,rew,sign correct (variance-weighted),0.9885938836559859
+ensemble,rew,sign correct (effect quintile 1),0.5830721003134797
+ensemble,rew,sign correct (effect quintile 2),0.7335423197492164
+ensemble,rew,sign correct (effect quintile 3),0.8495297805642633
+ensemble,rew,sign correct (effect quintile 4),0.9561128526645768
+ensemble,rew,sign correct (effect quintile 5),1.0

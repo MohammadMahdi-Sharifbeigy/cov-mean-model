@@ -1,0 +1,25 @@
+step,model,reference,metric,significant,not_significant,significantly_worse
+step1,Baseline / Identity,Zero / Identity,MSE,0,0.3947368421052632,0.6052631578947368
+step1,Baseline / Identity,Zero / Identity,R²,0,0.3815789473684211,0.618421052631579
+step2,Baseline / Identity,Zero / Identity,MSE,1,0,0
+step2,Baseline / Identity,Zero / Identity,R²,1,0,0
+step2,Conditional / Identity,Baseline / Identity,MSE,0,0.4342105263157895,0.5657894736842105
+step2,Conditional / Identity,Baseline / Identity,R²,0,0.5,0.5
+step3,Conditional / Identity,Baseline / Identity,MSE,0.9342105263157896,0.06578947368421052,0
+step3,Conditional / Identity,Baseline / Identity,R²,0.9342105263157896,0.06578947368421052,0
+step3,Conditional / Shared,Conditional / Identity,MSE,0,1,0
+step3,Conditional / Shared,Conditional / Identity,R²,0,1,0
+step4,Baseline / Shared,Conditional / Identity,MSE,1,0,0
+step4,Baseline / Shared,Conditional / Identity,R²,1,0,0
+step4,Conditional / Shared,Baseline / Shared,MSE,0.3684210526315789,0.4342105263157895,0.1973684210526316
+step4,Conditional / Shared,Baseline / Shared,R²,0.2631578947368421,0.5394736842105263,0.1973684210526316
+step4,Conditional / Shared,Conditional / Identity,MSE,1,0,0
+step4,Conditional / Shared,Conditional / Identity,R²,1,0,0
+step5,Conditional / Shared,Baseline / Shared,MSE,0,0.9210526315789472,0.07894736842105263
+step5,Conditional / Shared,Baseline / Shared,R²,0,0.9736842105263158,0.02631578947368421
+step5,Conditional / Shared,Conditional / Identity,MSE,1,0,0
+step5,Conditional / Shared,Conditional / Identity,R²,1,0,0
+step6,Conditional / Shared,Baseline / Shared,MSE,0.40789473684210525,0.5394736842105263,0.05263157894736842
+step6,Conditional / Shared,Baseline / Shared,R²,0.32894736842105265,0.631578947368421,0.03947368421052631
+step6,Conditional / Shared,Conditional / Identity,MSE,0.6578947368421053,0.14473684210526316,0.1973684210526316
+step6,Conditional / Shared,Conditional / Identity,R²,0.6578947368421053,0.13157894736842105,0.21052631578947367

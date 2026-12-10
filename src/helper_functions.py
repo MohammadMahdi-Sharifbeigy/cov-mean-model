@@ -46,8 +46,10 @@ def seed_everything(seed):
     torch.use_deterministic_algorithms(True, warn_only=False)
 
 
-def save_cache(**variables):
+def save_cache(_subdir=None, **variables):
     cache_path = Path(".") / "cache"
+    if _subdir is not None:
+        cache_path = cache_path / _subdir
     cache_path.mkdir(parents=True, exist_ok=True)
 
     for name, variable in variables.items():
@@ -59,8 +61,11 @@ def save_cache(**variables):
         print(f"Saved: {name}")
 
 
-def load_cache(name):
-    file_path = Path(".") / "cache" / f"{name}.pkl"
+def load_cache(name, subdir=None):
+    cache_dir = Path(".") / "cache"
+    if subdir is not None:
+        cache_dir = cache_dir / subdir
+    file_path = cache_dir / f"{name}.pkl"
 
     if not file_path.exists():
         print(f"Variable '{name}' was not found in cache.")
@@ -915,3 +920,248 @@ class EpochProgressBar(L.Callback):
                 self.pbar.refresh()
         if self.pbar is not None:
             self.pbar.close()
+
+# ======================================================================================================================
+# Multi-session real-data analysis (mean-cov-model-real-analysis.ipynb)
+# ======================================================================================================================
+def load_sessions_data(paths):
+    """Load one or several data files made by filter_data.m (data_tony.mat, data_gin.mat) into one dict of sessions.
+    Files that do not exist are skipped with a message; session numbers must be unique across files."""
+    import scipy.io as sio
+
+    paths = [paths] if isinstance(paths, str) else list(paths)
+    loaded = []
+    for path in paths:
+        if not Path(path).exists():
+            print(f"{path} not found, skipped")
+            continue
+        loaded.append(sio.loadmat(path, squeeze_me=True, struct_as_record=False))
+        print(f"loaded {path}: sessions {[int(n) for n in np.atleast_1d(loaded[-1]['session_names'])]}")
+    if not loaded:
+        raise FileNotFoundError(f"None of {paths} exists; build them with filter_data.m")
+
+    def per_session(data, key):
+        return [data[key]] if int(data["num_sessions"]) == 1 else list(data[key])
+
+    merged = dict(loaded[0])
+    for key in ("spikes", "position_vars", "task_vars", "unit_names", "channel_names", "unit_types", "events"):
+        merged[key] = [x for d in loaded for x in per_session(d, key)]
+    merged["session_names"] = np.concatenate([np.atleast_1d(d["session_names"]) for d in loaded]).astype(int)
+    merged["num_sessions"] = len(merged["session_names"])
+    for d in loaded[1:]:
+        if not np.allclose(d["bin_times"], merged["bin_times"]) or d["bin_size"] != merged["bin_size"]:
+            raise ValueError("bin_times / bin_size differ between data files")
+        if list(d["task_var_names"]) != list(merged["task_var_names"]):
+            raise ValueError("task_var_names differ between data files")
+    if len(set(merged["session_names"])) != len(merged["session_names"]):
+        raise ValueError("a session number appears in more than one data file")
+    return merged
+
+
+def trial_loss_report(spikes, position_vars, task_vars, unit_names, task_var_names):
+    """Why trials are lost before cleaning: non-finite values (and the units that cause them), an all-zero position and
+    `tunp`/`tslp` outside 2-60 s. A unit with non-finite values in many trials costs all of them."""
+    task_var_names = list(task_var_names)
+    bad_by_unit = (~np.isfinite(spikes)).any(axis=2).sum(axis=0)
+    order = np.argsort(-bad_by_unit)
+    interval = 0
+    for name in ("tunp", "tslp"):
+        values = task_vars[:, task_var_names.index(name)]
+        interval += int(((values <= 2) | (values >= 60)).sum())
+    return {
+        "n_trials": int(spikes.shape[0]),
+        "non_finite_spikes": int((~np.isfinite(spikes).all(axis=(1, 2))).sum()),
+        "non_finite_position": int((~np.isfinite(position_vars).all(axis=(1, 2))).sum()),
+        "non_finite_task": int((~np.isfinite(task_vars).all(axis=1)).sum()),
+        "zero_position": int((position_vars == 0).all(axis=(1, 2)).sum()),
+        "interval": interval,
+        "units_with_non_finite": {int(unit_names[i]): int(bad_by_unit[i]) for i in order if bad_by_unit[i] > 0},
+    }
+
+
+def fold_validation_indices(n_trials, seed, k):
+    """Validation trial indices of every fold, the same blocks as prepare_kfold_datasets."""
+    shuffled = np.random.default_rng(seed).permutation(n_trials)
+    sizes = np.full(k, n_trials // k, dtype=int)
+    sizes[: n_trials % k] += 1
+    return np.split(shuffled, np.cumsum(sizes)[:-1])
+
+
+def session_fingerprint(Conf, unit_names, trial_indices, k, extra=""):
+    """Identity of the data a cached result was computed from: the units, the kept trials, the number of folds and the seed.
+    A result with another fingerprint (different cleaning, folds or seed) is not reused."""
+    import hashlib
+    import json
+
+    h = hashlib.sha1()
+    h.update(np.asarray(unit_names, dtype=np.float64).tobytes())
+    h.update(np.asarray(trial_indices, dtype=np.int64).tobytes())
+    h.update(f"{k}|{Conf.seed}|{Conf.data.n_bins}|{extra}".encode())
+    training = {key: value for key, value in Conf.training.items() if key not in ("n_shuffles", "n_permutations")}
+    h.update(json.dumps([training, Conf.model_type, Conf.optimization], sort_keys=True, default=str).encode())
+    return h.hexdigest()
+
+
+def state_signature(state_dict):
+    """A number that changes when the weights change (tells whether a mean-cov result started from this mean model)."""
+    return float(sum(v.double().abs().sum().item() for v in state_dict.values() if torch.is_floating_point(v)))
+
+
+def fold_is_trained(checkpoint_dir, fingerprint, weights="final"):
+    """True when the fold in `checkpoint_dir` was trained to the end on data with this fingerprint and the files needed for
+    `weights` ('final' = the weights after the last epoch, as in mean-cov-model.ipynb; 'best' = lowest validation loss) exist."""
+    import glob
+    import json
+
+    marker = Path(checkpoint_dir) / "trained.json"
+    if not marker.exists():
+        return False
+    saved = json.loads(marker.read_text())
+    if saved.get("fingerprint") != fingerprint or "history" not in saved:
+        return False
+    if weights == "final":
+        return (Path(checkpoint_dir) / "final.pt").exists()
+    return bool(glob.glob(os.path.join(checkpoint_dir, "checkpoints", "best-*.ckpt")))
+
+
+def mark_fold_trained(checkpoint_dir, fingerprint, lit_model, trainer):
+    """Record that a fold was trained to the end: the data fingerprint, the complete training history and the weights after the
+    last epoch (the best checkpoint is written by the trainer itself)."""
+    import json
+
+    (Path(checkpoint_dir) / "trained.json").write_text(json.dumps({"fingerprint": fingerprint, "history": trainer.history.history}))
+    torch.save({k: v.detach().cpu() for k, v in lit_model.state_dict().items()}, Path(checkpoint_dir) / "final.pt")
+
+
+def clear_checkpoint_dir(checkpoint_dir):
+    import shutil
+
+    shutil.rmtree(checkpoint_dir, ignore_errors=True)
+
+
+def restore_fold_weights(lit_model, trainer, checkpoint_dir, weights="final"):
+    """Load the weights of a trained fold into the model and its complete training history into the trainer.
+    weights: 'final' (after the last epoch, what mean-cov-model.ipynb evaluates) or 'best' (checkpoint with the lowest validation loss)."""
+    import glob
+    import json
+
+    saved = json.loads((Path(checkpoint_dir) / "trained.json").read_text())
+    trainer.history.history = saved["history"]
+    if weights == "final":
+        state = torch.load(Path(checkpoint_dir) / "final.pt", map_location=lit_model.device, weights_only=False)
+        lit_model.load_state_dict(state, strict=True)
+    else:
+        best = sorted(glob.glob(os.path.join(checkpoint_dir, "checkpoints", "best-*.ckpt")))
+        checkpoint = torch.load(best[0], map_location=lit_model.device, weights_only=False)
+        lit_model.load_state_dict(checkpoint["state_dict"], strict=False)
+
+
+# ---------------------------------------------------------------- streaming SHAP runs
+def shap_accumulator(n_trials, n_vars, n_bins, n_units, n_runs):
+    """Sums, sums of squares and counts per (trial, variable, bin, unit) over the runs, and the per-run unit selectivity."""
+    return {
+        "sum": np.zeros((n_trials, n_vars, n_bins, n_units)),
+        "sumsq": np.zeros((n_trials, n_vars, n_bins, n_units)),
+        "count": np.zeros((n_trials, n_vars, n_bins, n_units), dtype=np.int32),
+        "sel": np.full((n_runs, n_vars, n_units), np.nan),
+        "n_done": 0,
+    }
+
+
+def update_shap_accumulator(accumulator, shap_values, time_mask):
+    """Add the SHAP values of one run; selectivity = maximum over the window of the trial-averaged absolute SHAP."""
+    import warnings
+
+    values = np.asarray(shap_values, dtype=np.float64)
+    finite = np.isfinite(values)
+    accumulator["sum"] += np.where(finite, values, 0.0)
+    accumulator["sumsq"] += np.where(finite, values * values, 0.0)
+    accumulator["count"] += finite
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        accumulator["sel"][accumulator["n_done"]] = np.nanmax(np.nanmean(np.abs(values[:, :, time_mask, :]), axis=0), axis=1)
+    accumulator["n_done"] += 1
+
+
+def save_shap_accumulator(path, accumulator, fingerprint):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp.npz")
+    np.savez(tmp, sum=accumulator["sum"], sumsq=accumulator["sumsq"], count=accumulator["count"],
+             sel=accumulator["sel"], n_done=accumulator["n_done"], fp=np.array(fingerprint))
+    os.replace(tmp, path)
+
+
+def load_shap_accumulator(path, fingerprint, shape, n_runs):
+    """Resume from `path` if it was made from the same data; otherwise start a new accumulator of `shape`
+    (trials, variables, bins, units)."""
+    path = Path(path)
+    if path.exists():
+        saved = np.load(path)
+        if "fp" in saved.files and str(saved["fp"]) == fingerprint:
+            sel = saved["sel"]
+            if sel.shape[0] != n_runs:
+                sel = np.concatenate([sel, np.full((max(n_runs - sel.shape[0], 0), *sel.shape[1:]), np.nan)])[:n_runs]
+            return {"sum": saved["sum"], "sumsq": saved["sumsq"], "count": saved["count"], "sel": sel,
+                    "n_done": int(saved["n_done"])}
+        print(f"{path.name}: saved runs were made from other data (cleaning, folds, seed), starting again")
+    return shap_accumulator(shape[0], shape[1], shape[2], shape[3], n_runs)
+
+
+def shap_accumulator_moments(accumulator):
+    """Mean and variance (ddof = 1) over the runs, per (trial, variable, bin, unit)."""
+    count = accumulator["count"].astype(np.float64)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mean = accumulator["sum"] / count
+        var = np.maximum((accumulator["sumsq"] - count * mean ** 2) / (count - 1), 0.0)
+    return mean, var
+
+
+# ---------------------------------------------------------------- selectivity
+def find_knee(effect, min_points=3, min_slope_ratio=2.0):
+    """Start of the U shape of a ranked-selectivity curve.
+
+    Two straight lines that meet at the knee are fitted to the sorted values: y = a + b1 x + (b2 - b1) max(0, x - k), searched
+    over k. The left line has slope b1 and the right line slope b2; the knee k is where they intersect by construction. The
+    curve must turn upward: b2 > 0 and b2 >= min_slope_ratio * max(b1, 0), otherwise there is no knee (None).
+    """
+    y = np.sort(np.asarray(effect, dtype=float)[np.isfinite(effect)])
+    n = len(y)
+    if n < 2 * min_points + 1:
+        return None
+    x = np.arange(1, n + 1, dtype=float)
+    single = np.polyfit(x, y, 1)
+    sse_single = float(np.sum((y - np.polyval(single, x)) ** 2))
+    best = None
+    for k in range(min_points, n - min_points + 1):
+        design = np.column_stack([np.ones(n), x, np.maximum(0.0, x - k)])
+        coef, *_ = np.linalg.lstsq(design, y, rcond=None)
+        a, b1, b2 = coef
+        slope_left, slope_right = b1, b1 + b2
+        if slope_right <= 0 or slope_right < min_slope_ratio * max(slope_left, 0.0):
+            continue
+        sse = float(np.sum((y - design @ coef) ** 2))
+        if best is None or sse < best[0]:
+            best = (sse, k, a, slope_left, slope_right)
+    if best is None:
+        return None
+    sse, k, a, slope_left, slope_right = best
+    knee_y = a + slope_left * k
+    return {"rank": int(k), "effect": float(y[k - 1]), "fitted_effect": float(knee_y), "n": n,
+            "left": (float(slope_left), float(a)),
+            "right": (float(slope_right), float(knee_y - slope_right * k)),
+            "gain": 1.0 - sse / sse_single if sse_single > 0 else 0.0}
+
+
+def compute_fold_metrics(Conf, Y_folds, Y_hat_folds):
+    """Metrics of a model over the folds of one session. Y_folds / Y_hat_folds: one (trials, bins, units) array per fold.
+    Returns the trial-level correlation, R2 and MSE of all folds side by side (units x trials) and the unit-level
+    correlation, R2 and MSE (mean over the trials of a fold, then over the folds)."""
+    import warnings
+
+    per_fold = [compute_metrics(Conf, y, y_hat) for y, y_hat in zip(Y_folds, Y_hat_folds)]
+    trial = [np.concatenate([np.asarray(m[i]) for m in per_fold], axis=1) for i in range(3)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        unit = [np.nanmean(np.stack([np.nanmean(np.asarray(m[i]), axis=1) for m in per_fold]), axis=0) for i in range(3)]
+    return (*trial, *unit)

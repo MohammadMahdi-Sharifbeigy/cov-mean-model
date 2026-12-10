@@ -1,0 +1,481 @@
+step,metric,row,col,delta,advantage,nd,p_raw,p_adj
+step1,"Correlation r
+(across trials)",Zero / Identity,Baseline / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Zero / Identity,Conditional / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Zero / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Zero / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Baseline / Identity,Zero / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Baseline / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Conditional / Identity,Zero / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Conditional / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Conditional / Shared,Zero / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Conditional / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Baseline / Shared,Zero / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Baseline / Shared,Baseline / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step1,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step1,R²,Zero / Identity,Baseline / Identity,0,0,TRUE,NA,NA
+step1,R²,Zero / Identity,Conditional / Identity,0,0,TRUE,NA,NA
+step1,R²,Zero / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step1,R²,Zero / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step1,R²,Baseline / Identity,Zero / Identity,0,0,TRUE,NA,NA
+step1,R²,Baseline / Identity,Conditional / Identity,0,0,TRUE,NA,NA
+step1,R²,Baseline / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step1,R²,Baseline / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step1,R²,Conditional / Identity,Zero / Identity,0,0,TRUE,NA,NA
+step1,R²,Conditional / Identity,Baseline / Identity,0,0,TRUE,NA,NA
+step1,R²,Conditional / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step1,R²,Conditional / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step1,R²,Conditional / Shared,Zero / Identity,0,0,TRUE,NA,NA
+step1,R²,Conditional / Shared,Baseline / Identity,0,0,TRUE,NA,NA
+step1,R²,Conditional / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step1,R²,Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step1,R²,Baseline / Shared,Zero / Identity,0,0,TRUE,NA,NA
+step1,R²,Baseline / Shared,Baseline / Identity,0,0,TRUE,NA,NA
+step1,R²,Baseline / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step1,R²,Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step1,MSE,Zero / Identity,Baseline / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Zero / Identity,Conditional / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Zero / Identity,Conditional / Shared,0,-0,TRUE,NA,NA
+step1,MSE,Zero / Identity,Baseline / Shared,0,-0,TRUE,NA,NA
+step1,MSE,Baseline / Identity,Zero / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Baseline / Identity,Conditional / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Baseline / Identity,Conditional / Shared,0,-0,TRUE,NA,NA
+step1,MSE,Baseline / Identity,Baseline / Shared,0,-0,TRUE,NA,NA
+step1,MSE,Conditional / Identity,Zero / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Conditional / Identity,Baseline / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Conditional / Identity,Conditional / Shared,0,-0,TRUE,NA,NA
+step1,MSE,Conditional / Identity,Baseline / Shared,0,-0,TRUE,NA,NA
+step1,MSE,Conditional / Shared,Zero / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Conditional / Shared,Baseline / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Conditional / Shared,Conditional / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Conditional / Shared,Baseline / Shared,0,-0,TRUE,NA,NA
+step1,MSE,Baseline / Shared,Zero / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Baseline / Shared,Baseline / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Baseline / Shared,Conditional / Identity,0,-0,TRUE,NA,NA
+step1,MSE,Baseline / Shared,Conditional / Shared,0,-0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Zero / Identity,Baseline / Identity,-0.3525584629636462,-0.3525584629636462,FALSE,0.001953125,0.001953125
+step2,"Correlation r
+(across trials)",Zero / Identity,Conditional / Identity,-0.3486690029945653,-0.3486690029945653,FALSE,0.001953125,0.001953125
+step2,"Correlation r
+(across trials)",Zero / Identity,Conditional / Shared,-0.34870412683174296,-0.34870412683174296,FALSE,0.001953125,0.001953125
+step2,"Correlation r
+(across trials)",Zero / Identity,Baseline / Shared,-0.352440193789206,-0.352440193789206,FALSE,0.001953125,0.001953125
+step2,"Correlation r
+(across trials)",Baseline / Identity,Zero / Identity,0.3525584629636462,0.3525584629636462,FALSE,0.001953125,0.001953125
+step2,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Identity,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Baseline / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Conditional / Identity,Zero / Identity,0.3486690029945653,0.3486690029945653,FALSE,0.001953125,0.001953125
+step2,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Identity,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Conditional / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Conditional / Shared,Zero / Identity,0.34870412683174296,0.34870412683174296,FALSE,0.001953125,0.001953125
+step2,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Identity,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Conditional / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Baseline / Shared,Zero / Identity,0.352440193789206,0.352440193789206,FALSE,0.001953125,0.001953125
+step2,"Correlation r
+(across trials)",Baseline / Shared,Baseline / Identity,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step2,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step2,R²,Zero / Identity,Baseline / Identity,-0.14737612009048462,-0.14737612009048462,FALSE,0.001953125,0.001953125
+step2,R²,Zero / Identity,Conditional / Identity,-0.14547891914844513,-0.14547891914844513,FALSE,0.001953125,0.001953125
+step2,R²,Zero / Identity,Conditional / Shared,-0.14547891914844513,-0.14547891914844513,FALSE,0.001953125,0.001953125
+step2,R²,Zero / Identity,Baseline / Shared,-0.14737612009048462,-0.14737612009048462,FALSE,0.001953125,0.001953125
+step2,R²,Baseline / Identity,Zero / Identity,0.14737612009048462,0.14737612009048462,FALSE,0.001953125,0.001953125
+step2,R²,Baseline / Identity,Conditional / Identity,0,0,TRUE,NA,NA
+step2,R²,Baseline / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step2,R²,Baseline / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step2,R²,Conditional / Identity,Zero / Identity,0.14547891914844513,0.14547891914844513,FALSE,0.001953125,0.001953125
+step2,R²,Conditional / Identity,Baseline / Identity,0,0,TRUE,NA,NA
+step2,R²,Conditional / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step2,R²,Conditional / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step2,R²,Conditional / Shared,Zero / Identity,0.14547891914844513,0.14547891914844513,FALSE,0.001953125,0.001953125
+step2,R²,Conditional / Shared,Baseline / Identity,0,0,TRUE,NA,NA
+step2,R²,Conditional / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step2,R²,Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step2,R²,Baseline / Shared,Zero / Identity,0.14737612009048462,0.14737612009048462,FALSE,0.001953125,0.001953125
+step2,R²,Baseline / Shared,Baseline / Identity,0,0,TRUE,NA,NA
+step2,R²,Baseline / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step2,R²,Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step2,MSE,Zero / Identity,Baseline / Identity,0.11593174934387208,-0.11593174934387208,FALSE,0.001953125,0.001953125
+step2,MSE,Zero / Identity,Conditional / Identity,0.11502626538276672,-0.11502626538276672,FALSE,0.001953125,0.001953125
+step2,MSE,Zero / Identity,Conditional / Shared,0.11502626538276672,-0.11502626538276672,FALSE,0.001953125,0.001953125
+step2,MSE,Zero / Identity,Baseline / Shared,0.11593174934387208,-0.11593174934387208,FALSE,0.001953125,0.001953125
+step2,MSE,Baseline / Identity,Zero / Identity,-0.11593174934387208,0.11593174934387208,FALSE,0.001953125,0.001953125
+step2,MSE,Baseline / Identity,Conditional / Identity,0,-0,TRUE,NA,NA
+step2,MSE,Baseline / Identity,Conditional / Shared,0,-0,TRUE,NA,NA
+step2,MSE,Baseline / Identity,Baseline / Shared,0,-0,TRUE,NA,NA
+step2,MSE,Conditional / Identity,Zero / Identity,-0.11502626538276672,0.11502626538276672,FALSE,0.001953125,0.001953125
+step2,MSE,Conditional / Identity,Baseline / Identity,0,-0,TRUE,NA,NA
+step2,MSE,Conditional / Identity,Conditional / Shared,0,-0,TRUE,NA,NA
+step2,MSE,Conditional / Identity,Baseline / Shared,0,-0,TRUE,NA,NA
+step2,MSE,Conditional / Shared,Zero / Identity,-0.11502626538276672,0.11502626538276672,FALSE,0.001953125,0.001953125
+step2,MSE,Conditional / Shared,Baseline / Identity,0,-0,TRUE,NA,NA
+step2,MSE,Conditional / Shared,Conditional / Identity,0,-0,TRUE,NA,NA
+step2,MSE,Conditional / Shared,Baseline / Shared,0,-0,TRUE,NA,NA
+step2,MSE,Baseline / Shared,Zero / Identity,-0.11593174934387208,0.11593174934387208,FALSE,0.001953125,0.001953125
+step2,MSE,Baseline / Shared,Baseline / Identity,0,-0,TRUE,NA,NA
+step2,MSE,Baseline / Shared,Conditional / Identity,0,-0,TRUE,NA,NA
+step2,MSE,Baseline / Shared,Conditional / Shared,0,-0,TRUE,NA,NA
+step3,"Correlation r
+(across trials)",Zero / Identity,Baseline / Identity,-0.3398353870316518,-0.3398353870316518,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Zero / Identity,Conditional / Identity,-0.4010674312613904,-0.4010674312613904,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Zero / Identity,Conditional / Shared,-0.4010674312613904,-0.4010674312613904,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Zero / Identity,Baseline / Shared,-0.3891104689167641,-0.3891104689167641,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Baseline / Identity,Zero / Identity,0.3398353870316518,0.3398353870316518,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Identity,-0.06123204422973866,-0.06123204422973866,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Shared,-0.06123204422973866,-0.06123204422973866,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Baseline / Identity,Baseline / Shared,-0.04927508188511231,-0.04927508188511231,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Conditional / Identity,Zero / Identity,0.4010674312613904,0.4010674312613904,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Identity,0.06123204422973866,0.06123204422973866,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Conditional / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step3,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Shared,0,0,TRUE,NA,NA
+step3,"Correlation r
+(across trials)",Conditional / Shared,Zero / Identity,0.4010674312613904,0.4010674312613904,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Identity,0.06123204422973866,0.06123204422973866,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Conditional / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step3,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step3,"Correlation r
+(across trials)",Baseline / Shared,Zero / Identity,0.3891104689167641,0.3891104689167641,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Baseline / Shared,Baseline / Identity,0.04927508188511231,0.04927508188511231,FALSE,0.001953125,0.001953125
+step3,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step3,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step3,R²,Zero / Identity,Baseline / Identity,-0.1340017020702362,-0.1340017020702362,FALSE,0.001953125,0.001953125
+step3,R²,Zero / Identity,Conditional / Identity,-0.18095381557941437,-0.18095381557941437,FALSE,0.001953125,0.001953125
+step3,R²,Zero / Identity,Conditional / Shared,-0.18095381557941437,-0.18095381557941437,FALSE,0.001953125,0.001953125
+step3,R²,Zero / Identity,Baseline / Shared,-0.1698138564825058,-0.1698138564825058,FALSE,0.001953125,0.001953125
+step3,R²,Baseline / Identity,Zero / Identity,0.1340017020702362,0.1340017020702362,FALSE,0.001953125,0.001953125
+step3,R²,Baseline / Identity,Conditional / Identity,-0.04695211350917816,-0.04695211350917816,FALSE,0.001953125,0.001953125
+step3,R²,Baseline / Identity,Conditional / Shared,-0.04695211350917816,-0.04695211350917816,FALSE,0.001953125,0.001953125
+step3,R²,Baseline / Identity,Baseline / Shared,-0.03581215441226959,-0.03581215441226959,FALSE,0.001953125,0.001953125
+step3,R²,Conditional / Identity,Zero / Identity,0.18095381557941437,0.18095381557941437,FALSE,0.001953125,0.001953125
+step3,R²,Conditional / Identity,Baseline / Identity,0.04695211350917816,0.04695211350917816,FALSE,0.001953125,0.001953125
+step3,R²,Conditional / Identity,Conditional / Shared,0,0,TRUE,NA,NA
+step3,R²,Conditional / Identity,Baseline / Shared,0.01113995909690857,0.01113995909690857,FALSE,0.001953125,0.001953125
+step3,R²,Conditional / Shared,Zero / Identity,0.18095381557941437,0.18095381557941437,FALSE,0.001953125,0.001953125
+step3,R²,Conditional / Shared,Baseline / Identity,0.04695211350917816,0.04695211350917816,FALSE,0.001953125,0.001953125
+step3,R²,Conditional / Shared,Conditional / Identity,0,0,TRUE,NA,NA
+step3,R²,Conditional / Shared,Baseline / Shared,0.01113995909690857,0.01113995909690857,FALSE,0.001953125,0.001953125
+step3,R²,Baseline / Shared,Zero / Identity,0.1698138564825058,0.1698138564825058,FALSE,0.001953125,0.001953125
+step3,R²,Baseline / Shared,Baseline / Identity,0.03581215441226959,0.03581215441226959,FALSE,0.001953125,0.001953125
+step3,R²,Baseline / Shared,Conditional / Identity,-0.01113995909690857,-0.01113995909690857,FALSE,0.001953125,0.001953125
+step3,R²,Baseline / Shared,Conditional / Shared,-0.01113995909690857,-0.01113995909690857,FALSE,0.001953125,0.001953125
+step3,MSE,Zero / Identity,Baseline / Identity,0.11584049463272096,-0.11584049463272096,FALSE,0.001953125,0.001953125
+step3,MSE,Zero / Identity,Conditional / Identity,0.1527668535709381,-0.1527668535709381,FALSE,0.001953125,0.001953125
+step3,MSE,Zero / Identity,Conditional / Shared,0.1527668535709381,-0.1527668535709381,FALSE,0.001953125,0.001953125
+step3,MSE,Zero / Identity,Baseline / Shared,0.14160135388374329,-0.14160135388374329,FALSE,0.001953125,0.001953125
+step3,MSE,Baseline / Identity,Zero / Identity,-0.11584049463272096,0.11584049463272096,FALSE,0.001953125,0.001953125
+step3,MSE,Baseline / Identity,Conditional / Identity,0.03692635893821716,-0.03692635893821716,FALSE,0.001953125,0.001953125
+step3,MSE,Baseline / Identity,Conditional / Shared,0.03692635893821716,-0.03692635893821716,FALSE,0.001953125,0.001953125
+step3,MSE,Baseline / Identity,Baseline / Shared,0.02576085925102234,-0.02576085925102234,FALSE,0.001953125,0.001953125
+step3,MSE,Conditional / Identity,Zero / Identity,-0.1527668535709381,0.1527668535709381,FALSE,0.001953125,0.001953125
+step3,MSE,Conditional / Identity,Baseline / Identity,-0.03692635893821716,0.03692635893821716,FALSE,0.001953125,0.001953125
+step3,MSE,Conditional / Identity,Conditional / Shared,0,-0,TRUE,NA,NA
+step3,MSE,Conditional / Identity,Baseline / Shared,-0.01116549968719482,0.01116549968719482,FALSE,0.001953125,0.001953125
+step3,MSE,Conditional / Shared,Zero / Identity,-0.1527668535709381,0.1527668535709381,FALSE,0.001953125,0.001953125
+step3,MSE,Conditional / Shared,Baseline / Identity,-0.03692635893821716,0.03692635893821716,FALSE,0.001953125,0.001953125
+step3,MSE,Conditional / Shared,Conditional / Identity,0,-0,TRUE,NA,NA
+step3,MSE,Conditional / Shared,Baseline / Shared,-0.01116549968719482,0.01116549968719482,FALSE,0.001953125,0.001953125
+step3,MSE,Baseline / Shared,Zero / Identity,-0.14160135388374329,0.14160135388374329,FALSE,0.001953125,0.001953125
+step3,MSE,Baseline / Shared,Baseline / Identity,-0.02576085925102234,0.02576085925102234,FALSE,0.001953125,0.001953125
+step3,MSE,Baseline / Shared,Conditional / Identity,0.01116549968719482,-0.01116549968719482,FALSE,0.001953125,0.001953125
+step3,MSE,Baseline / Shared,Conditional / Shared,0.01116549968719482,-0.01116549968719482,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Zero / Identity,Baseline / Identity,-0.2357943349599688,-0.2357943349599688,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Zero / Identity,Conditional / Identity,-0.26068096867472446,-0.26068096867472446,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Zero / Identity,Conditional / Shared,-0.7343944251561547,-0.7343944251561547,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Zero / Identity,Baseline / Shared,-0.7340728342669206,-0.7340728342669206,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Baseline / Identity,Zero / Identity,0.2357943349599688,0.2357943349599688,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Identity,-0.02488663371475566,-0.02488663371475566,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Shared,-0.4986000901961859,-0.4986000901961859,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Baseline / Identity,Baseline / Shared,-0.4982784993069518,-0.4982784993069518,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Conditional / Identity,Zero / Identity,0.26068096867472446,0.26068096867472446,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Identity,0.02488663371475566,0.02488663371475566,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Conditional / Identity,Conditional / Shared,-0.47371345648143026,-0.47371345648143026,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Shared,-0.47339186559219615,-0.47339186559219615,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Conditional / Shared,Zero / Identity,0.7343944251561547,0.7343944251561547,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Identity,0.4986000901961859,0.4986000901961859,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Conditional / Shared,Conditional / Identity,0.47371345648143026,0.47371345648143026,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step4,"Correlation r
+(across trials)",Baseline / Shared,Zero / Identity,0.7340728342669206,0.7340728342669206,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Baseline / Shared,Baseline / Identity,0.4982784993069518,0.4982784993069518,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Identity,0.47339186559219615,0.47339186559219615,FALSE,0.001953125,0.001953125
+step4,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step4,R²,Zero / Identity,Baseline / Identity,-0.08628642559051514,-0.08628642559051514,FALSE,0.001953125,0.001953125
+step4,R²,Zero / Identity,Conditional / Identity,-0.10550045967102052,-0.10550045967102052,FALSE,0.001953125,0.001953125
+step4,R²,Zero / Identity,Conditional / Shared,-1.2857474088668823,-1.2857474088668823,FALSE,0.001953125,0.001953125
+step4,R²,Zero / Identity,Baseline / Shared,-1.2830694913864136,-1.2830694913864136,FALSE,0.001953125,0.001953125
+step4,R²,Baseline / Identity,Zero / Identity,0.08628642559051514,0.08628642559051514,FALSE,0.001953125,0.001953125
+step4,R²,Baseline / Identity,Conditional / Identity,-0.01921403408050537,-0.01921403408050537,FALSE,0.001953125,0.001953125
+step4,R²,Baseline / Identity,Conditional / Shared,-1.1994609832763672,-1.1994609832763672,FALSE,0.001953125,0.001953125
+step4,R²,Baseline / Identity,Baseline / Shared,-1.1967830657958984,-1.1967830657958984,FALSE,0.001953125,0.001953125
+step4,R²,Conditional / Identity,Zero / Identity,0.10550045967102052,0.10550045967102052,FALSE,0.001953125,0.001953125
+step4,R²,Conditional / Identity,Baseline / Identity,0.01921403408050537,0.01921403408050537,FALSE,0.001953125,0.001953125
+step4,R²,Conditional / Identity,Conditional / Shared,-1.1802469491958618,-1.1802469491958618,FALSE,0.001953125,0.001953125
+step4,R²,Conditional / Identity,Baseline / Shared,-1.177569031715393,-1.177569031715393,FALSE,0.001953125,0.001953125
+step4,R²,Conditional / Shared,Zero / Identity,1.2857474088668823,1.2857474088668823,FALSE,0.001953125,0.001953125
+step4,R²,Conditional / Shared,Baseline / Identity,1.1994609832763672,1.1994609832763672,FALSE,0.001953125,0.001953125
+step4,R²,Conditional / Shared,Conditional / Identity,1.1802469491958618,1.1802469491958618,FALSE,0.001953125,0.001953125
+step4,R²,Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step4,R²,Baseline / Shared,Zero / Identity,1.2830694913864136,1.2830694913864136,FALSE,0.001953125,0.001953125
+step4,R²,Baseline / Shared,Baseline / Identity,1.1967830657958984,1.1967830657958984,FALSE,0.001953125,0.001953125
+step4,R²,Baseline / Shared,Conditional / Identity,1.177569031715393,1.177569031715393,FALSE,0.001953125,0.001953125
+step4,R²,Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step4,MSE,Zero / Identity,Baseline / Identity,0.1170063018798828,-0.1170063018798828,FALSE,0.001953125,0.001953125
+step4,MSE,Zero / Identity,Conditional / Identity,0.14229071140289307,-0.14229071140289307,FALSE,0.001953125,0.001953125
+step4,MSE,Zero / Identity,Conditional / Shared,0.7253412008285522,-0.7253412008285522,FALSE,0.001953125,0.001953125
+step4,MSE,Zero / Identity,Baseline / Shared,0.7157284617424011,-0.7157284617424011,FALSE,0.001953125,0.001953125
+step4,MSE,Baseline / Identity,Zero / Identity,-0.1170063018798828,0.1170063018798828,FALSE,0.001953125,0.001953125
+step4,MSE,Baseline / Identity,Conditional / Identity,0.02528440952301025,-0.02528440952301025,FALSE,0.001953125,0.001953125
+step4,MSE,Baseline / Identity,Conditional / Shared,0.6083348989486694,-0.6083348989486694,FALSE,0.001953125,0.001953125
+step4,MSE,Baseline / Identity,Baseline / Shared,0.5987221598625183,-0.5987221598625183,FALSE,0.001953125,0.001953125
+step4,MSE,Conditional / Identity,Zero / Identity,-0.14229071140289307,0.14229071140289307,FALSE,0.001953125,0.001953125
+step4,MSE,Conditional / Identity,Baseline / Identity,-0.02528440952301025,0.02528440952301025,FALSE,0.001953125,0.001953125
+step4,MSE,Conditional / Identity,Conditional / Shared,0.5830504894256592,-0.5830504894256592,FALSE,0.001953125,0.001953125
+step4,MSE,Conditional / Identity,Baseline / Shared,0.5734377503395081,-0.5734377503395081,FALSE,0.001953125,0.001953125
+step4,MSE,Conditional / Shared,Zero / Identity,-0.7253412008285522,0.7253412008285522,FALSE,0.001953125,0.001953125
+step4,MSE,Conditional / Shared,Baseline / Identity,-0.6083348989486694,0.6083348989486694,FALSE,0.001953125,0.001953125
+step4,MSE,Conditional / Shared,Conditional / Identity,-0.5830504894256592,0.5830504894256592,FALSE,0.001953125,0.001953125
+step4,MSE,Conditional / Shared,Baseline / Shared,0,-0,TRUE,NA,NA
+step4,MSE,Baseline / Shared,Zero / Identity,-0.7157284617424011,0.7157284617424011,FALSE,0.001953125,0.001953125
+step4,MSE,Baseline / Shared,Baseline / Identity,-0.5987221598625183,0.5987221598625183,FALSE,0.001953125,0.001953125
+step4,MSE,Baseline / Shared,Conditional / Identity,-0.5734377503395081,0.5734377503395081,FALSE,0.001953125,0.001953125
+step4,MSE,Baseline / Shared,Conditional / Shared,0,-0,TRUE,NA,NA
+step5,"Correlation r
+(across trials)",Zero / Identity,Baseline / Identity,-0.1504468353320161,-0.1504468353320161,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Zero / Identity,Conditional / Identity,-0.14987139260453447,-0.14987139260453447,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Zero / Identity,Conditional / Shared,-0.5844447767048498,-0.5844447767048498,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Zero / Identity,Baseline / Shared,-0.5854052368860173,-0.5854052368860173,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Baseline / Identity,Zero / Identity,0.1504468353320161,0.1504468353320161,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Identity,0,0,TRUE,NA,NA
+step5,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Shared,-0.43399794137283376,-0.43399794137283376,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Baseline / Identity,Baseline / Shared,-0.4349584015540012,-0.4349584015540012,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Conditional / Identity,Zero / Identity,0.14987139260453447,0.14987139260453447,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Identity,0,0,TRUE,NA,NA
+step5,"Correlation r
+(across trials)",Conditional / Identity,Conditional / Shared,-0.4345733841003154,-0.4345733841003154,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Shared,-0.4355338442814829,-0.4355338442814829,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Conditional / Shared,Zero / Identity,0.5844447767048498,0.5844447767048498,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Identity,0.43399794137283376,0.43399794137283376,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Conditional / Shared,Conditional / Identity,0.4345733841003154,0.4345733841003154,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step5,"Correlation r
+(across trials)",Baseline / Shared,Zero / Identity,0.5854052368860173,0.5854052368860173,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Baseline / Shared,Baseline / Identity,0.4349584015540012,0.4349584015540012,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Identity,0.4355338442814829,0.4355338442814829,FALSE,0.001953125,0.001953125
+step5,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step5,R²,Zero / Identity,Baseline / Identity,-0.02027901262044906,-0.02027901262044906,FALSE,0.001953125,0.001953125
+step5,R²,Zero / Identity,Conditional / Identity,-0.02031654119491577,-0.02031654119491577,FALSE,0.001953125,0.001953125
+step5,R²,Zero / Identity,Conditional / Shared,-0.36740201711654663,-0.36740201711654663,FALSE,0.001953125,0.001953125
+step5,R²,Zero / Identity,Baseline / Shared,-0.3682611584663391,-0.3682611584663391,FALSE,0.001953125,0.001953125
+step5,R²,Baseline / Identity,Zero / Identity,0.02027901262044906,0.02027901262044906,FALSE,0.001953125,0.001953125
+step5,R²,Baseline / Identity,Conditional / Identity,0,0,TRUE,NA,NA
+step5,R²,Baseline / Identity,Conditional / Shared,-0.34712299704551697,-0.34712299704551697,FALSE,0.001953125,0.001953125
+step5,R²,Baseline / Identity,Baseline / Shared,-0.34798216819763184,-0.34798216819763184,FALSE,0.001953125,0.001953125
+step5,R²,Conditional / Identity,Zero / Identity,0.02031654119491577,0.02031654119491577,FALSE,0.001953125,0.001953125
+step5,R²,Conditional / Identity,Baseline / Identity,0,0,TRUE,NA,NA
+step5,R²,Conditional / Identity,Conditional / Shared,-0.34708547592163086,-0.34708547592163086,FALSE,0.001953125,0.001953125
+step5,R²,Conditional / Identity,Baseline / Shared,-0.34794461727142334,-0.34794461727142334,FALSE,0.001953125,0.001953125
+step5,R²,Conditional / Shared,Zero / Identity,0.36740201711654663,0.36740201711654663,FALSE,0.001953125,0.001953125
+step5,R²,Conditional / Shared,Baseline / Identity,0.34712299704551697,0.34712299704551697,FALSE,0.001953125,0.001953125
+step5,R²,Conditional / Shared,Conditional / Identity,0.34708547592163086,0.34708547592163086,FALSE,0.001953125,0.001953125
+step5,R²,Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step5,R²,Baseline / Shared,Zero / Identity,0.3682611584663391,0.3682611584663391,FALSE,0.001953125,0.001953125
+step5,R²,Baseline / Shared,Baseline / Identity,0.34798216819763184,0.34798216819763184,FALSE,0.001953125,0.001953125
+step5,R²,Baseline / Shared,Conditional / Identity,0.34794461727142334,0.34794461727142334,FALSE,0.001953125,0.001953125
+step5,R²,Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step5,MSE,Zero / Identity,Baseline / Identity,0.23319244384765625,-0.23319244384765625,FALSE,0.001953125,0.002197265625
+step5,MSE,Zero / Identity,Conditional / Identity,0.2526569366455078,-0.2526569366455078,FALSE,0.001953125,0.002197265625
+step5,MSE,Zero / Identity,Conditional / Shared,3.236804485321045,-3.236804485321045,FALSE,0.001953125,0.002197265625
+step5,MSE,Zero / Identity,Baseline / Shared,3.240922212600708,-3.240922212600708,FALSE,0.001953125,0.002197265625
+step5,MSE,Baseline / Identity,Zero / Identity,-0.23319244384765625,0.23319244384765625,FALSE,0.001953125,0.002197265625
+step5,MSE,Baseline / Identity,Conditional / Identity,0.01946449279785156,-0.01946449279785156,FALSE,0.048828125,0.048828125
+step5,MSE,Baseline / Identity,Conditional / Shared,3.0036120414733887,-3.0036120414733887,FALSE,0.001953125,0.002197265625
+step5,MSE,Baseline / Identity,Baseline / Shared,3.007729768753052,-3.007729768753052,FALSE,0.001953125,0.002197265625
+step5,MSE,Conditional / Identity,Zero / Identity,-0.2526569366455078,0.2526569366455078,FALSE,0.001953125,0.002197265625
+step5,MSE,Conditional / Identity,Baseline / Identity,-0.01946449279785156,0.01946449279785156,FALSE,0.048828125,0.048828125
+step5,MSE,Conditional / Identity,Conditional / Shared,2.984147548675537,-2.984147548675537,FALSE,0.001953125,0.002197265625
+step5,MSE,Conditional / Identity,Baseline / Shared,2.9882652759552,-2.9882652759552,FALSE,0.001953125,0.002197265625
+step5,MSE,Conditional / Shared,Zero / Identity,-3.236804485321045,3.236804485321045,FALSE,0.001953125,0.002197265625
+step5,MSE,Conditional / Shared,Baseline / Identity,-3.0036120414733887,3.0036120414733887,FALSE,0.001953125,0.002197265625
+step5,MSE,Conditional / Shared,Conditional / Identity,-2.984147548675537,2.984147548675537,FALSE,0.001953125,0.002197265625
+step5,MSE,Conditional / Shared,Baseline / Shared,0,-0,TRUE,NA,NA
+step5,MSE,Baseline / Shared,Zero / Identity,-3.240922212600708,3.240922212600708,FALSE,0.001953125,0.002197265625
+step5,MSE,Baseline / Shared,Baseline / Identity,-3.007729768753052,3.007729768753052,FALSE,0.001953125,0.002197265625
+step5,MSE,Baseline / Shared,Conditional / Identity,-2.9882652759552,2.9882652759552,FALSE,0.001953125,0.002197265625
+step5,MSE,Baseline / Shared,Conditional / Shared,0,-0,TRUE,NA,NA
+step6,"Correlation r
+(across trials)",Zero / Identity,Baseline / Identity,-0.25623462747898434,-0.25623462747898434,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Zero / Identity,Conditional / Identity,-0.30213926917210454,-0.30213926917210454,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Zero / Identity,Conditional / Shared,-0.4484753530261298,-0.4484753530261298,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Zero / Identity,Baseline / Shared,-0.44362691573860785,-0.44362691573860785,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Baseline / Identity,Zero / Identity,0.25623462747898434,0.25623462747898434,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Identity,-0.04590464169312019,-0.04590464169312019,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Baseline / Identity,Conditional / Shared,-0.1922407255471454,-0.1922407255471454,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Baseline / Identity,Baseline / Shared,-0.1873922882596235,-0.1873922882596235,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Conditional / Identity,Zero / Identity,0.30213926917210454,0.30213926917210454,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Identity,0.04590464169312019,0.04590464169312019,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Conditional / Identity,Conditional / Shared,-0.1463360838540252,-0.1463360838540252,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Conditional / Identity,Baseline / Shared,-0.1414876465665033,-0.1414876465665033,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Conditional / Shared,Zero / Identity,0.4484753530261298,0.4484753530261298,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Identity,0.1922407255471454,0.1922407255471454,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Conditional / Shared,Conditional / Identity,0.1463360838540252,0.1463360838540252,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step6,"Correlation r
+(across trials)",Baseline / Shared,Zero / Identity,0.44362691573860785,0.44362691573860785,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Baseline / Shared,Baseline / Identity,0.1873922882596235,0.1873922882596235,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Identity,0.1414876465665033,0.1414876465665033,FALSE,0.001953125,0.001953125
+step6,"Correlation r
+(across trials)",Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step6,R²,Zero / Identity,Baseline / Identity,-0.07693571597337723,-0.07693571597337723,FALSE,0.001953125,0.001953125
+step6,R²,Zero / Identity,Conditional / Identity,-0.10383308678865431,-0.10383308678865431,FALSE,0.001953125,0.001953125
+step6,R²,Zero / Identity,Conditional / Shared,-0.2290528416633606,-0.2290528416633606,FALSE,0.001953125,0.001953125
+step6,R²,Zero / Identity,Baseline / Shared,-0.2240463495254517,-0.2240463495254517,FALSE,0.001953125,0.001953125
+step6,R²,Baseline / Identity,Zero / Identity,0.07693571597337723,0.07693571597337723,FALSE,0.001953125,0.001953125
+step6,R²,Baseline / Identity,Conditional / Identity,-0.0268973708152771,-0.0268973708152771,FALSE,0.001953125,0.001953125
+step6,R²,Baseline / Identity,Conditional / Shared,-0.15211713314056396,-0.15211713314056396,FALSE,0.001953125,0.001953125
+step6,R²,Baseline / Identity,Baseline / Shared,-0.14711064100265503,-0.14711064100265503,FALSE,0.001953125,0.001953125
+step6,R²,Conditional / Identity,Zero / Identity,0.10383308678865431,0.10383308678865431,FALSE,0.001953125,0.001953125
+step6,R²,Conditional / Identity,Baseline / Identity,0.0268973708152771,0.0268973708152771,FALSE,0.001953125,0.001953125
+step6,R²,Conditional / Identity,Conditional / Shared,-0.1252197623252869,-0.1252197623252869,FALSE,0.001953125,0.001953125
+step6,R²,Conditional / Identity,Baseline / Shared,-0.12021327018737792,-0.12021327018737792,FALSE,0.001953125,0.001953125
+step6,R²,Conditional / Shared,Zero / Identity,0.2290528416633606,0.2290528416633606,FALSE,0.001953125,0.001953125
+step6,R²,Conditional / Shared,Baseline / Identity,0.15211713314056396,0.15211713314056396,FALSE,0.001953125,0.001953125
+step6,R²,Conditional / Shared,Conditional / Identity,0.1252197623252869,0.1252197623252869,FALSE,0.001953125,0.001953125
+step6,R²,Conditional / Shared,Baseline / Shared,0,0,TRUE,NA,NA
+step6,R²,Baseline / Shared,Zero / Identity,0.2240463495254517,0.2240463495254517,FALSE,0.001953125,0.001953125
+step6,R²,Baseline / Shared,Baseline / Identity,0.14711064100265503,0.14711064100265503,FALSE,0.001953125,0.001953125
+step6,R²,Baseline / Shared,Conditional / Identity,0.12021327018737792,0.12021327018737792,FALSE,0.001953125,0.001953125
+step6,R²,Baseline / Shared,Conditional / Shared,0,0,TRUE,NA,NA
+step6,MSE,Zero / Identity,Baseline / Identity,0.11548960208892822,-0.11548960208892822,FALSE,0.001953125,0.001953125
+step6,MSE,Zero / Identity,Conditional / Identity,0.15240800380706787,-0.15240800380706787,FALSE,0.001953125,0.001953125
+step6,MSE,Zero / Identity,Conditional / Shared,0.24234259128570557,-0.24234259128570557,FALSE,0.001953125,0.001953125
+step6,MSE,Zero / Identity,Baseline / Shared,0.2320573329925537,-0.2320573329925537,FALSE,0.001953125,0.001953125
+step6,MSE,Baseline / Identity,Zero / Identity,-0.11548960208892822,0.11548960208892822,FALSE,0.001953125,0.001953125
+step6,MSE,Baseline / Identity,Conditional / Identity,0.03691840171813965,-0.03691840171813965,FALSE,0.001953125,0.001953125
+step6,MSE,Baseline / Identity,Conditional / Shared,0.12685298919677734,-0.12685298919677734,FALSE,0.001953125,0.001953125
+step6,MSE,Baseline / Identity,Baseline / Shared,0.11656773090362547,-0.11656773090362547,FALSE,0.001953125,0.001953125
+step6,MSE,Conditional / Identity,Zero / Identity,-0.15240800380706787,0.15240800380706787,FALSE,0.001953125,0.001953125
+step6,MSE,Conditional / Identity,Baseline / Identity,-0.03691840171813965,0.03691840171813965,FALSE,0.001953125,0.001953125
+step6,MSE,Conditional / Identity,Conditional / Shared,0.0899345874786377,-0.0899345874786377,FALSE,0.001953125,0.001953125
+step6,MSE,Conditional / Identity,Baseline / Shared,0.07964932918548584,-0.07964932918548584,FALSE,0.001953125,0.001953125
+step6,MSE,Conditional / Shared,Zero / Identity,-0.24234259128570557,0.24234259128570557,FALSE,0.001953125,0.001953125
+step6,MSE,Conditional / Shared,Baseline / Identity,-0.12685298919677734,0.12685298919677734,FALSE,0.001953125,0.001953125
+step6,MSE,Conditional / Shared,Conditional / Identity,-0.0899345874786377,0.0899345874786377,FALSE,0.001953125,0.001953125
+step6,MSE,Conditional / Shared,Baseline / Shared,-0.01028525829315185,0.01028525829315185,FALSE,0.001953125,0.001953125
+step6,MSE,Baseline / Shared,Zero / Identity,-0.2320573329925537,0.2320573329925537,FALSE,0.001953125,0.001953125
+step6,MSE,Baseline / Shared,Baseline / Identity,-0.11656773090362547,0.11656773090362547,FALSE,0.001953125,0.001953125
+step6,MSE,Baseline / Shared,Conditional / Identity,-0.07964932918548584,0.07964932918548584,FALSE,0.001953125,0.001953125
+step6,MSE,Baseline / Shared,Conditional / Shared,0.01028525829315185,-0.01028525829315185,FALSE,0.001953125,0.001953125

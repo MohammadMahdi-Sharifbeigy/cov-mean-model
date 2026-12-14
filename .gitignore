@@ -3,3 +3,4 @@ env/
 cache/
 metrics_csv/
 step5a_extraction_checkpoint.npz
+sessions/

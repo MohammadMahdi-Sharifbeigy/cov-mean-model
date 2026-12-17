@@ -27,9 +27,25 @@ def test_unit_scatter_clips_and_notes():
     ok = rng.random(100) < 0.5
     out = panel_unit_scatter(ax, (x, y, ok), (x, y, ok), **_scatter_kwargs(clip_percentile=5, delta_label="Δr"))
     assert out["outside"] > 0 and "outside the axis" in ax.get_title(loc="left")
-    # train and validation each hold 100 points
-    assert out["n_plotted"] == int(round((1 - out["outside"]) * 200))
+    # independent expectation: points with x and y at or above the limit (5th percentile of all values, minus 0.02)
+    lo = np.percentile(np.r_[x, y, x, y], 5) - 0.02
+    n_in = int(((x >= lo) & (y >= lo)).sum())
+    assert 0 < n_in < 100
+    assert out["outside"] == pytest.approx(1 - 2 * n_in / 200)
+    assert out["n_plotted"] == 2 * n_in
+    drawn = sum(len(c.get_offsets()) for c in ax.collections)     # scatter dots actually on the axes
+    assert drawn == 2 * n_in
+    assert out["hist_counts"]["train"].sum() == n_in and out["hist_counts"]["valid"].sum() == n_in
     assert ax.get_xlim()[0] > -10
+
+
+def test_unit_scatter_huge_gain_range_renders():
+    _, ax = plt.subplots()
+    x = rng.uniform(-50, 50, 60)
+    y = x + rng.uniform(-50, 50, 60)
+    ok = rng.random(60) < 0.5
+    out = panel_unit_scatter(ax, (x, y, ok), (x, y, ok), **_scatter_kwargs())
+    assert out["outside"] == 0 and out["hist_counts"]["train"].sum() == 60
 
 
 def test_unit_scatter_no_clip_has_no_note():
@@ -37,7 +53,7 @@ def test_unit_scatter_no_clip_has_no_note():
     x = rng.normal(0, .1, 30)
     ok = rng.random(30) < 0.5
     out = panel_unit_scatter(ax, (x, x + .1, ok), (x, x + .1, ok), **_scatter_kwargs())
-    assert out == {"outside": 0.0, "n_plotted": 60}
+    assert out["outside"] == 0.0 and out["n_plotted"] == 60
     assert "outside" not in ax.get_title(loc="left")
 
 

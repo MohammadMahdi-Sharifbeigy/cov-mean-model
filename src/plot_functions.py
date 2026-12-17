@@ -4003,6 +4003,19 @@ def _monkey_handles(monkeys, n_units) -> list:
     return h
 
 
+def _nice_step(span: float, max_bins: float, ladder: tuple, mantissas: tuple) -> float:
+    """First `ladder` value with span / value <= max_bins; beyond the ladder, mantissas x 10^k, so one always exists."""
+    for w in ladder:
+        if span / w <= max_bins:
+            return w
+    for k in range(60):
+        for m in mantissas:
+            w = m * 10.0 ** k
+            if w > ladder[-1] and span / w <= max_bins:
+                return w
+    return span / max_bins
+
+
 def panel_unit_scatter(ax, train: tuple, valid: tuple, label_x: str, label_y: str, colour_x: str, colour_y: str,
                        title: str, clip_percentile: float | None, delta_label: str,
                        better_y: str = "mean + shared better", better_x: str = "task mean better") -> dict:
@@ -4010,7 +4023,7 @@ def panel_unit_scatter(ax, train: tuple, valid: tuple, label_x: str, label_y: st
 
     `train` and `valid` are (x, y, improved). clip_percentile None: no clipping; p: the lower axis limit is the p-th
     percentile of all train and validation x and y values. Returns the fraction of points outside the axis and the
-    number plotted."""
+    number plotted, plus the histogram bin counts per split."""
     sets = {"train": tuple(np.asarray(a) for a in train), "valid": tuple(np.asarray(a) for a in valid)}
     sets = {k: (x, y, imp.astype(bool)) for k, (x, y, imp) in sets.items()}
     names = {"train": "Train", "valid": "Validation"}
@@ -4049,7 +4062,7 @@ def panel_unit_scatter(ax, train: tuple, valid: tuple, label_x: str, label_y: st
                        edgecolor=mpl.colors.to_rgba(c, 0.6), lw=0.5, zorder=2 + z,
                        label=f"{names[split]} n.s. ({(~imp).sum()})")
     # histograms of the per-unit gain on the identity line; 0 lies on the line, bars point to the corner
-    width = next(w for w in (0.01, 0.02, 0.025, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0) if (g_hi - g_lo) / w <= 22)
+    width = _nice_step(g_hi - g_lo, 22, (0.01, 0.02, 0.025, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0), (1, 2, 5))
     edges = np.arange(np.floor(g_lo / width) * width, g_hi + width, width)
     counts = {k: np.histogram(g, edges)[0] for k, g in gains.items()}
     top = max(c.max() for c in counts.values())
@@ -4078,7 +4091,7 @@ def panel_unit_scatter(ax, train: tuple, valid: tuple, label_x: str, label_y: st
             ax.plot(mx, my, color=SPLIT[split] if split == "train" else "black", lw=0.6, ls=(0, (1.5, 1)), zorder=6)
     bx, by = to_xy(k_scale * np.array([edges[0], edges[-1]]) / r2, np.array([v_base, v_base]))
     ax.plot(bx, by, color="black", lw=0.5, zorder=6, solid_capstyle="butt")
-    step = next(w for w in (0.1, 0.2, 0.3, 0.5, 1.0) if (g_hi - g_lo) / w <= 3.5)
+    step = _nice_step(g_hi - g_lo, 3.5, (0.1, 0.2, 0.3, 0.5, 1.0), (1, 2, 3, 5))
     for t in np.arange(np.ceil(edges[0] / step) * step, edges[-1] + 1e-9, step):
         tx, ty = to_xy(np.array([k_scale * t] * 2) / r2, np.array([v_base, v_base - 0.015 * span * r2]))
         ax.plot(tx, ty, color="black", lw=0.5, zorder=6)
@@ -4105,7 +4118,7 @@ def panel_unit_scatter(ax, train: tuple, valid: tuple, label_x: str, label_y: st
     outside = float(1 - n_plotted / n_all)
     note = outside_note(outside)
     ax.set_title(title + (f"\n{note}" if note else ""), loc="left", linespacing=1.1, fontsize=5.5, color="grey")
-    return {"outside": outside, "n_plotted": n_plotted}
+    return {"outside": outside, "n_plotted": n_plotted, "hist_counts": counts}
 
 
 def panel_session_paired(ax, values: dict, labels: dict, monkeys: list, n_units: list, ylabel: str) -> float:

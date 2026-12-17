@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 import torch
 
-from src.paper_data import (class_overlap, improved_units, list_sessions, load_session, mixed_fraction, peak_times,
-                            selectivity_table, shared_summary, time_course)
+from src.paper_data import (class_overlap, export_trials, improved_units, list_sessions, load_session, load_trials,
+                            mixed_fraction, peak_times, selectivity_table, shared_summary, time_course)
 
 rng = np.random.default_rng(0)
 U, N = 6, 30
@@ -187,3 +187,34 @@ def test_load_session_rebuilds_when_version_missing(tmp_path):
     del stale["derived_version"]
     _dump(der / "Tony_A.pkl", stale)  # old-schema pickle, source_mtime still current
     assert load_session("Tony_A", root=src, derived_root=der)["shared"] is not None
+
+
+def test_load_trials_missing_returns_none(tmp_path):
+    assert load_trials("Tony_x", root=tmp_path) is None
+
+
+def test_load_trials_reads_dict(tmp_path):
+    _dump(tmp_path / "Tony_x" / "trials.pkl", {"spikes": np.ones((2, 3, 21))})
+    assert load_trials("Tony_x", root=tmp_path)["spikes"].shape == (2, 3, 21)
+
+
+def test_export_trials_roundtrip(tmp_path):
+    r = np.random.default_rng(1)
+    sessions = {i: {"name": f"Tony_s{i}", "spikes": r.random((4, 3, 21)), "task_vars": r.random((4, 6)),
+                    "position_vars": r.random((4, 4, 21)), "unit_names": ["a", "b", "c"],
+                    "trial_indices": np.arange(4), "extra": 1} for i in (1, 2)}
+    before = {i: {k: np.copy(v) for k, v in s.items()} for i, s in sessions.items()}
+    tvn, pvn, bt = ["t"] * 6, ["p"] * 4, np.linspace(-2, 2, 21)
+    paths = export_trials(sessions, tvn, pvn, bt, root=tmp_path)
+    assert paths == [tmp_path / "Tony_s1" / "trials.pkl", tmp_path / "Tony_s2" / "trials.pkl"]
+    assert not list(tmp_path.rglob("*.tmp"))
+    for i, s in sessions.items():
+        t = load_trials(s["name"], root=tmp_path)
+        assert set(t) == {"spikes", "task_vars", "task_var_names", "position_vars", "position_var_names",
+                          "unit_names", "trial_indices", "bin_times"}
+        for k in ("spikes", "task_vars", "position_vars", "trial_indices"):
+            np.testing.assert_array_equal(t[k], s[k])
+        assert t["unit_names"] == s["unit_names"] and t["task_var_names"] == tvn
+        np.testing.assert_array_equal(t["bin_times"], bt)
+        for k, v in before[i].items():
+            np.testing.assert_array_equal(s[k], v)

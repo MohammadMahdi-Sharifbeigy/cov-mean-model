@@ -193,3 +193,29 @@ def load_session(session, root=CACHE_ROOT, derived_root=DERIVED_ROOT):
         pickle.dump(data, f)
     os.replace(tmp, derived)
     return data
+
+
+def load_trials(session, root=CACHE_ROOT):
+    """Cleaned trials written by export_trials, or None when trials.pkl is missing."""
+    path = Path(root) / session / "trials.pkl"
+    if not path.exists():
+        return None
+    return _load(path)
+
+
+def export_trials(sessions, task_var_names, position_var_names, bin_times, root=CACHE_ROOT):
+    """Write root/<name>/trials.pkl for every session dict; returns the written paths. Inputs are not changed."""
+    paths = []
+    for session in sessions.values():
+        trials = {"spikes": session["spikes"], "task_vars": session["task_vars"], "task_var_names": task_var_names,
+                  "position_vars": session["position_vars"], "position_var_names": position_var_names,
+                  "unit_names": session["unit_names"], "trial_indices": session["trial_indices"],
+                  "bin_times": bin_times}
+        path = Path(root) / session["name"] / "trials.pkl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "wb") as f:
+            pickle.dump(trials, f)
+        os.replace(tmp, path)
+        paths.append(path)
+    return paths

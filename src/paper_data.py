@@ -67,7 +67,7 @@ def improved_units(trial_base, trial_model, lower_is_better):
 def shared_summary(state):
     """Shared-covariance summary of one model state (port of proto_styles.shared_covariance and its summary lines)."""
     lam = np.asarray(state["full_model.cov_model.lambda_matrix"].cpu().numpy(), float)
-    ls = np.log1p(np.exp(state["full_model.cov_model.length_scales"].cpu().numpy()))
+    ls = np.logaddexp(0, state["full_model.cov_model.length_scales"].cpu().numpy())  # stable softplus
     noise = 1 / (1 + np.exp(-state["full_model.cov_model.noise"].cpu().numpy()))
     T, U, _ = lam.shape
     d = np.arange(T)[:, None] - np.arange(T)[None, :]

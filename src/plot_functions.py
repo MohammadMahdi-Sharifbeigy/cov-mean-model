@@ -3914,3 +3914,61 @@ def plot_variable_selectivity_effects(
     if show:
         plt.show()
     return save_figure(fig, filename, filepath)
+
+
+# ===== paper figures =====
+import matplotlib as mpl
+
+MM = 1 / 25.4
+MONKEY = {"Tony": "#009E73", "Gin": "#CC79A7"}
+MONKEY_MARKER = {"Tony": "o", "Gin": "D"}
+RECORDED = "#D55E00"
+MODEL = {"baseline": "#C9C9C9", "mean": "#56B4E9", "mean_cov": "#1F1F1F"}
+SPLIT = {"train": "#9A5BC2", "valid": "#009E73"}
+CLASS = {
+    "movement": "#8C8C8C",
+    "reward_prediction": "#0072B2",
+    "reward_outcome": "#E69F00",
+    "action_planning": "#B8A40C",
+}
+
+PAPER_STYLE = {
+    "font.family": "sans-serif", "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
+    "font.size": 6, "axes.titlesize": 6, "axes.labelsize": 6, "xtick.labelsize": 5.5, "ytick.labelsize": 5.5,
+    "legend.fontsize": 5.5, "axes.linewidth": 0.5, "xtick.major.width": 0.5, "ytick.major.width": 0.5,
+    "xtick.major.size": 2, "ytick.major.size": 2, "xtick.major.pad": 1.5, "ytick.major.pad": 1.5,
+    "axes.spines.top": False, "axes.spines.right": False, "axes.labelpad": 2, "lines.linewidth": 0.8,
+    "legend.frameon": False, "legend.handlelength": 1.2, "legend.borderaxespad": 0.2, "pdf.fonttype": 42,
+    "savefig.dpi": 600,
+}
+
+
+def set_paper_style() -> None:
+    mpl.rcParams.update(PAPER_STYLE)
+
+
+def mix(colour, amount: float) -> tuple:
+    """Blend a colour towards white (amount 1 keeps the colour, 0 gives white)."""
+    c = np.array(mpl.colors.to_rgb(colour))
+    return tuple(1 - amount * (1 - c))
+
+
+def panel_letter(ax, letter: str, dx: float = -0.18) -> None:
+    ax.text(dx, 1.0, letter, transform=ax.transAxes, fontsize=8, fontweight="bold", va="bottom", ha="right")
+
+
+def outside_note(fraction: float) -> str:
+    return f"{fraction * 100:.1f}% of points outside the axis" if fraction > 0 else ""
+
+
+def new_figure(width_mm: float, height_mm: float):
+    return plt.figure(figsize=(width_mm * MM, height_mm * MM))
+
+
+def save_paper_figure(fig, name: str, out_dir="plot/paper") -> list[Path]:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = [out_dir / f"{name}.pdf", out_dir / f"{name}.png"]
+    for p in paths:
+        fig.savefig(p, dpi=600)
+    return paths

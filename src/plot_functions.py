@@ -4266,3 +4266,264 @@ def panel_placeholder(ax, text: str) -> None:
         sp.set_color("lightgrey")
     ax.set_facecolor("#F5F5F2")
     ax.text(0.5, 0.5, text, transform=ax.transAxes, ha="center", va="center", color="grey")
+
+
+# ----- paper figures 4 and 5 (layout of the approved prototype reference/proto_mixed.py) -----
+from datetime import datetime
+
+from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
+
+from src.paper_data import BIN_TIMES, BIN_WIDTH, EXAMPLE
+
+_MODEL_NAME = {"baseline": "PSTH", "mean": "Task mean", "mean_cov": "Task mean + shared"}
+_MODEL_AXIS = {"baseline": "PSTH", "mean": "task mean", "mean_cov": "task mean + shared"}
+_GROUP_NAME = {"Tony": "Tony", "Gin": "Gin", "all": "Both monkeys"}
+
+
+def _group_sessions(data: dict, group: str) -> list:
+    """Session dicts of the group: Tony sorted by name, then Gin."""
+    return [data[n] for m in ("Tony", "Gin") if group in ("all", m)
+            for n in sorted(data) if data[n]["monkey"] == m]
+
+
+def _corr(d: dict, split: str, model: str) -> np.ndarray:
+    """Per-unit within-trial correlation; NaN (constant trace) counts as 0, as in the improvement test."""
+    return np.nan_to_num(np.asarray(d["metric"][split]["correlation"][model], float))
+
+
+def _session_title(name: str) -> str:
+    """'Tony_04Mar16_block1' -> 'Tony, 04 Mar 2016'; names without a date are returned unchanged."""
+    monkey, *rest = name.split("_")
+    try:
+        return f"{monkey}, {datetime.strptime(rest[0], '%d%b%y'):%d %b %Y}"
+    except (IndexError, ValueError):
+        return name
+
+
+def _sessions_title(sessions: list) -> str:
+    counts = {m: sum(d["monkey"] == m for d in sessions) for m in ("Tony", "Gin")}
+    present = [m for m in counts if counts[m]]
+    if len(present) == 1:
+        return f"{present[0]} sessions (n = {counts[present[0]]})"
+    return f"All sessions (Tony n = {counts['Tony']}, Gin n = {counts['Gin']})"
+
+
+def _p_text(p: float) -> str:
+    return "P = n/a" if not np.isfinite(p) else "P < 0.001" if p < 1e-3 else f"P = {p:.2g}"
+
+
+def _panel_example_traces(fig, cell, d: dict, x_model: str, y_model: str, letter_dx: float) -> None:
+    """Style C: one held-out trial of three units (top, quarter and median Δr of y_model over x_model)."""
+    gain = _corr(d, "valid", y_model) - _corr(d, "valid", x_model)
+    by_gain = np.argsort(gain)[::-1]
+    units = by_gain[[0, len(by_gain) // 4, len(by_gain) // 2]]
+    tr = d["traces"]
+    # load_session keeps no per-trial metrics, so the trial shown is the fold-0 validation trial at the median of
+    # the decrease in summed |prediction - recorded| (over the three units and all bins) from x_model to y_model.
+    err = {m: np.abs(tr[m][:, :, units] - tr["Y"][:, :, units]).sum(axis=(1, 2)) for m in (x_model, y_model)}
+    decrease = err[x_model] - err[y_model]
+    trial = int(np.argsort(decrease)[len(decrease) // 2])
+    sub = GridSpecFromSubplotSpec(3, 1, subplot_spec=cell, hspace=0.25)
+    for i, u in enumerate(units):
+        ax = fig.add_subplot(sub[i])
+        ax.plot(BIN_TIMES, tr["Y"][trial, :, u] / BIN_WIDTH, color=RECORDED, lw=0.9, label="Recorded")
+        for m in (x_model, y_model):
+            ax.plot(BIN_TIMES, tr[m][trial, :, u] / BIN_WIDTH, color=MODEL[m], lw=0.9, label=_MODEL_NAME[m])
+        ax.axvline(0, color="grey", lw=0.4, ls=(0, (2, 2)), zorder=0)
+        ax.set_xlim(BIN_TIMES[0], BIN_TIMES[-1])
+        lo, hi = ax.get_ylim()
+        ax.set_ylim(lo, hi + 0.25 * (hi - lo))           # headroom for the unit label
+        ax.locator_params(axis="y", nbins=3)
+        ax.text(1.0, 0.98, f"unit {i + 1}", transform=ax.transAxes, ha="right", va="top", fontsize=5.5, color="grey")
+        if i < 2:
+            ax.set_xticklabels([])
+        else:
+            ax.set_xlabel("Time from press (s)")
+        if i == 1:
+            ax.set_ylabel("Firing rate (spikes s$^{-1}$)")
+        if i == 0:
+            panel_letter(ax, "a", dx=letter_dx)
+            ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, columnspacing=0.8, handlelength=1.0)
+            ax.set_title("Example session, one held-out trial", loc="left", pad=11, fontweight="bold")
+
+
+def _panel_model_scatter(ax, sessions: list, ex: dict, group: str, pooled_b: bool, x_model: str, y_model: str,
+                         flags: str, better_y: str, better_x: str, title_sep: str = " ") -> dict:
+    """Unit scatter of correlation, y_model vs x_model; the example session, or all units of the group.
+    title_sep "\n" puts "(FDR within session)" of the pooled title on its own line (panel in the last column)."""
+    chosen = sessions if pooled_b else [ex]
+    split_sets = {s: (np.concatenate([_corr(d, s, x_model) for d in chosen]),
+                      np.concatenate([_corr(d, s, y_model) for d in chosen]),
+                      np.concatenate([d[flags][s]["correlation"] for d in chosen])) for s in ("train", "valid")}
+    if pooled_b:
+        title = f"{_GROUP_NAME[group]}, all units of {len(chosen)} sessions{title_sep}(FDR within session)"
+    else:
+        title = _session_title(ex["name"])
+    out = panel_unit_scatter(ax, split_sets["train"], split_sets["valid"],
+                              label_x=f"Correlation, {_MODEL_AXIS[x_model]}",
+                              label_y=f"Correlation, {_MODEL_AXIS[y_model]}",
+                              colour_x=MODEL[x_model], colour_y=MODEL[y_model], title=title,
+                              clip_percentile=5 if pooled_b else None, delta_label="Δr",
+                              better_y=better_y, better_x=better_x)
+    # the gain histogram fills the top-right corner and reaches the default upper-left legend; the lower-right half
+    # (x model better) is nearly empty in these comparisons, so the legend goes there, above the corner label
+    leg = ax.get_legend()
+    leg.set_loc("lower right")
+    leg.set_bbox_to_anchor((1.0, 0.09), transform=ax.transAxes)
+    leg.set_frame_on(True)                               # pooled units can reach the legend: half-tint backing
+    leg.get_frame().set(facecolor=mix(MODEL[x_model], 0.14), edgecolor="none", alpha=0.85)
+    return out
+
+
+def _panel_sessions_median(ax, sessions: list, models: tuple) -> None:
+    """Style A: median held-out correlation per session for each model, Wilcoxon between the last two."""
+    labels = {"baseline": "PSTH", "mean": "Task mean", "mean_cov": "Task mean +\nshared"}
+    panel_session_paired(ax, {m: [np.median(_corr(d, "valid", m)) for d in sessions] for m in models},
+                         {m: labels[m] for m in models}, [d["monkey"] for d in sessions],
+                         [d["n_units"] for d in sessions], "Median held-out correlation\nper session")
+    ax.set_title(_sessions_title(sessions), loc="left", pad=6, fontweight="bold")
+
+
+def _panel_improved(ax, sessions: list, flags: str, ylabel: str) -> None:
+    """Style B: % of units improved (validation, FDR) per metric, per session and pooled over all units."""
+    keys = {"MSE": "mse", "Correlation": "correlation", "R²": "r2"}
+    per_session = {k: [d[flags]["valid"][m].mean() * 100 for d in sessions] for k, m in keys.items()}
+    pooled = {k: np.concatenate([d[flags]["valid"][m] for d in sessions]).mean() * 100 for k, m in keys.items()}
+    panel_fraction_improved(ax, per_session, pooled, [d["monkey"] for d in sessions],
+                            [d["n_units"] for d in sessions], ylabel)
+
+
+def _panel_gain_raincloud(ax, sessions: list, x_model: str, y_model: str, ylabel: str) -> None:
+    by_monkey = {}
+    for d in sessions:
+        by_monkey.setdefault(d["monkey"], []).append(_corr(d, "valid", y_model) - _corr(d, "valid", x_model))
+    panel_raincloud(ax, {m: np.concatenate(v) for m, v in by_monkey.items()}, ylabel)
+
+
+def figure_5(data: dict, group: str, example: str | None = None, pooled_b: bool = False):
+    """Fig. 5: shared variability (task mean vs task mean + shared), 183 x 150 mm, panels a-i."""
+    set_paper_style()
+    sessions = _group_sessions(data, group)
+    ex = data[example or EXAMPLE[group]]
+    with_shared = [d for d in sessions if d["shared"] is not None]
+    fig = new_figure(183, 150)
+    gs = GridSpec(3, 3, figure=fig, left=0.065, right=0.955, top=0.955, bottom=0.065, hspace=0.58, wspace=0.42,
+                  width_ratios=[1.25, 1, 1])
+
+    _panel_example_traces(fig, gs[0, 0], ex, "mean", "mean_cov", letter_dx=-0.16)
+
+    ax = fig.add_subplot(gs[0, 1])
+    _panel_model_scatter(ax, sessions, ex, group, pooled_b, "mean", "mean_cov", "improved",
+                         "mean + shared better", "task mean better")
+    panel_letter(ax, "b", dx=-0.24)
+
+    ax = fig.add_subplot(gs[0, 2])
+    if ex["shared"] is None:
+        panel_placeholder(ax, "No shared model")
+    else:
+        panel_matrix(ax, ex["shared"]["corr"], cluster=True, colorbar_label="Learned shared correlation")
+        ax.set_xlabel(f"Unit (n = {ex['shared']['corr'].shape[0]}, clustered)")
+        ax.set_ylabel("Unit")
+    panel_letter(ax, "c", dx=-0.1)
+
+    ax = fig.add_subplot(gs[1, 0])
+    _panel_sessions_median(ax, sessions, ("baseline", "mean", "mean_cov"))
+    panel_letter(ax, "d", dx=-0.13)
+
+    ax = fig.add_subplot(gs[1, 1])
+    _panel_improved(ax, sessions, "improved", "Units improved by shared\ncovariance (%, FDR < 0.05)")
+    panel_letter(ax, "e", dx=-0.2)
+
+    ax = fig.add_subplot(gs[1, 2])
+    _panel_gain_raincloud(ax, sessions, "mean", "mean_cov", "Δr per unit\n(mean + shared − mean)")
+    panel_letter(ax, "f", dx=-0.2)
+
+    # g: cumulative spectrum of the learned shared covariance, mean and 95% CI across sessions per monkey
+    ax = fig.add_subplot(gs[2, 0])
+    n_show = min(len(d["shared"]["spectrum"]) for d in with_shared)
+    curves = {}
+    for d in with_shared:
+        curves.setdefault(d["monkey"], []).append(d["shared"]["spectrum"][:n_show])
+    panel_time_course(ax, curves, np.arange(1, n_show + 1), "Cumulative fraction of\nshared variance")
+    ax.set_xscale("log")
+    ax.set_xlim(1, n_show)
+    ax.set_ylim(0, 1.02)
+    ax.set_xlabel("Number of components")
+    panel_letter(ax, "g", dx=-0.13)
+    ax.set_title("Structure of the learned shared covariance", loc="left", pad=6, fontweight="bold")
+
+    # h: latent time-scales per session, dot size = loading norm
+    ax = fig.add_subplot(gs[2, 1])
+    style_b(ax)
+    for i, d in enumerate(with_shared):
+        ln = d["shared"]["loading_norm"]
+        ax.scatter(np.full(len(ln), i), d["shared"]["length_scales_s"], s=2 + 10 * ln / ln.max(), lw=0,
+                   color=MONKEY[d["monkey"]], alpha=0.8)
+    ax.set_yscale("log")
+    lo, hi = ax.get_ylim()
+    ticks = [t for t in (0.05, 0.1, 0.2, 0.5, 1, 2, 5) if lo <= t <= hi]
+    ax.set_yticks(ticks, [f"{t:g}" for t in ticks])
+    ax.yaxis.set_minor_formatter(mpl.ticker.NullFormatter())
+    ax.set_xticks([])
+    ax.set_xlim(-1, len(with_shared))
+    positions = {}
+    for i, d in enumerate(with_shared):
+        positions.setdefault(d["monkey"], []).append(i)
+    for m, pos in positions.items():
+        ax.text(np.mean(pos), -0.05, f"{m} (n = {len(pos)})", transform=ax.get_xaxis_transform(), ha="center",
+                va="top", color=MONKEY[m])
+    if len(positions) == 2:
+        ax.axvline(len(positions["Tony"]) - 0.5, color="lightgrey", lw=0.5)
+    ax.set_ylabel("Latent time-scale (s)")
+    ax.set_xlabel("Sessions", labelpad=13)
+    panel_letter(ax, "h", dx=-0.2)
+
+    # i: the session's median gain vs number of units
+    ax = fig.add_subplot(gs[2, 2])
+    style_b(ax)
+    xs = [d["n_units"] for d in sessions]
+    ys = [np.median(_corr(d, "valid", "mean_cov") - _corr(d, "valid", "mean")) for d in sessions]
+    for d, xv, yv in zip(sessions, xs, ys):
+        _session_dot(ax, xv, yv, d["monkey"], d["n_units"])
+    rho, p = stats.spearmanr(xs, ys)
+    ax.set_title(f"Spearman ρ = {rho:.2f}, {_p_text(p)}", loc="right", fontsize=5.5, color="grey")
+    ax.set_xlabel("Number of units")
+    ax.set_ylabel("Median Δr per session")
+    panel_letter(ax, "i", dx=-0.2)
+    return fig
+
+
+def figure_4(data: dict, group: str, example: str | None = None, pooled_b: bool = False):
+    """Fig. 4: task mean vs PSTH, panels a-e. Each panel has the size of its Fig. 5 counterpart (rows 1-2 of the
+    Fig. 5 grid); the example traces span the first two columns."""
+    set_paper_style()
+    sessions = _group_sessions(data, group)
+    ex = data[example or EXAMPLE[group]]
+    fig = new_figure(183, 102)                           # top margin fits a three-line panel b title
+    gs = GridSpec(2, 3, figure=fig, left=0.065, right=0.955, top=0.9155, bottom=0.0955, hspace=0.58, wspace=0.42,
+                  width_ratios=[1.25, 1, 1])
+
+    _panel_example_traces(fig, gs[0, 0:2], ex, "baseline", "mean", letter_dx=-0.075)
+
+    ax = fig.add_subplot(gs[0, 2])
+    _panel_model_scatter(ax, sessions, ex, group, pooled_b, "baseline", "mean", "improved_mean",
+                         "task mean better", "PSTH better", title_sep="\n")
+    for t in ax.texts:                                   # light blue is too pale for text: darken as for the x side
+        if t.get_text() == "task mean better":
+            t.set_color(tuple(0.7 * np.array(mpl.colors.to_rgb(MODEL["mean"]))))
+    panel_letter(ax, "b", dx=-0.24)
+
+    ax = fig.add_subplot(gs[1, 0])
+    _panel_sessions_median(ax, sessions, ("baseline", "mean"))
+    lo, hi = ax.get_ylim()
+    ax.set_ylim(lo, hi + 0.3 * (hi - lo))                # with two conditions the bracket spans the legend's width
+    panel_letter(ax, "c", dx=-0.13)
+
+    ax = fig.add_subplot(gs[1, 1])
+    _panel_improved(ax, sessions, "improved_mean", "Units improved by task\nmean (%, FDR < 0.05)")
+    panel_letter(ax, "d", dx=-0.2)
+
+    ax = fig.add_subplot(gs[1, 2])
+    _panel_gain_raincloud(ax, sessions, "baseline", "mean", "Δr per unit\n(task mean − PSTH)")
+    panel_letter(ax, "e", dx=-0.2)
+    return fig

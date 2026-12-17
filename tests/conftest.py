@@ -46,3 +46,15 @@ def fake_session():
                 "shared": shared, "selectivity": selectivity, "source_mtime": 0.0}
 
     return make
+
+
+@pytest.fixture
+def fake_sessions(fake_session):
+    """Three Tony and two Gin fake sessions keyed by name, with different unit counts."""
+    spec = {"Tony_0": 18, "Tony_1": 24, "Tony_2": 30, "Gin_0": 20, "Gin_1": 27}
+    out = {}
+    for seed, (name, n_units) in enumerate(spec.items()):
+        d = fake_session(monkey=name.split("_")[0], n_units=n_units, seed=seed)
+        d["name"] = name
+        out[name] = d
+    return out

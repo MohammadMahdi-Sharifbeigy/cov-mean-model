@@ -1,4 +1,5 @@
 """Real-data loader for the paper figures. Reads cache/real-analysis (read only), writes a derived cache."""
+import os
 import pickle
 import warnings
 from pathlib import Path
@@ -103,11 +104,16 @@ def load_session(session, root=CACHE_ROOT, derived_root=DERIVED_ROOT):
     source_mtime = max(p.stat().st_mtime for p in _source_files(folder))
     derived = Path(derived_root) / f"{session}.pkl"
     if derived.exists():
-        cached = _load(derived)
-        if cached["source_mtime"] >= source_mtime:
-            return cached
+        try:
+            cached = _load(derived)
+            if cached["source_mtime"] >= source_mtime:
+                return cached
+        except (EOFError, pickle.UnpicklingError, KeyError, AttributeError, ImportError):
+            pass  # truncated or unreadable derived pickle: rebuild
     data = _build(session, folder, source_mtime)
     derived.parent.mkdir(parents=True, exist_ok=True)
-    with open(derived, "wb") as f:
+    tmp = derived.with_name(derived.name + ".tmp")
+    with open(tmp, "wb") as f:
         pickle.dump(data, f)
+    os.replace(tmp, derived)
     return data

@@ -86,3 +86,23 @@ def test_load_session_rebuilds_when_source_newer(tmp_path):
     os.utime(f, (later, later))
     second = load_session("Tony_A", root=src, derived_root=der)
     assert not np.array_equal(second["metric"]["valid"]["r2"]["mean_cov"], first["metric"]["valid"]["r2"]["mean_cov"])
+
+
+def test_load_session_rebuilds_truncated_derived(tmp_path):
+    src, der = tmp_path / "src", tmp_path / "derived"
+    make_session(src, "Tony_A")
+    first = load_session("Tony_A", root=src, derived_root=der)
+    pkl = der / "Tony_A.pkl"
+    pkl.write_bytes(pkl.read_bytes()[:20])
+    again = load_session("Tony_A", root=src, derived_root=der)
+    assert np.array_equal(again["metric"]["valid"]["r2"]["mean_cov"], first["metric"]["valid"]["r2"]["mean_cov"])
+    assert pickle.loads(pkl.read_bytes())["name"] == "Tony_A" and not list(der.glob("*.tmp"))
+
+
+def test_fake_session_schema(fake_session):
+    d = fake_session(n_units=7)
+    assert d["shared"]["corr"].shape == (7, 7) and np.isnan(np.diag(d["shared"]["corr"])).all()
+    assert d["shared"]["spectrum"][-1] == 1.0 and 0 < d["shared"]["fraction"] < 1
+    assert d["selectivity"]["shap_z"].shape == (10, 21, 7) and d["selectivity"]["classes"].shape == (4, 7)
+    assert d["selectivity"]["significant"].dtype == bool
+    assert fake_session(with_selectivity=False)["selectivity"] is None

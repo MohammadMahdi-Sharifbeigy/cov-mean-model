@@ -4398,6 +4398,16 @@ def _panel_gain_raincloud(ax, sessions: list, x_model: str, y_model: str, ylabel
     for d in sessions:
         by_monkey.setdefault(d["monkey"], []).append(_corr(d, "valid", y_model) - _corr(d, "valid", x_model))
     panel_raincloud(ax, {m: np.concatenate(v) for m, v in by_monkey.items()}, ylabel)
+    # keep the "n = ... units" row free: the old upper limit moves to 90 % of the height and the violins (drawn over
+    # the full range) are cut there; the jittered units already stop at that limit
+    lo, hi = ax.get_ylim()
+    ax.set_ylim(lo, lo + (hi - lo) / 0.9)
+    band = mpl.patches.Rectangle((0, 0), 1, 0.9, transform=ax.transAxes)
+    for c in ax.collections:
+        if isinstance(c, mpl.collections.PolyCollection):
+            c.set_clip_path(band)
+    if ax.get_title(loc="right").startswith("0.0%"):     # as outside_note: no note when nothing is outside
+        ax.set_title("", loc="right")
 
 
 def figure_5(data: dict, group: str, example: str | None = None, pooled_b: bool = False):

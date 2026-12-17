@@ -2,8 +2,11 @@ import os
 import pickle
 
 import numpy as np
+import pytest
+import torch
 
-from src.paper_data import improved_units, list_sessions, load_session
+from src.paper_data import (class_overlap, improved_units, list_sessions, load_session, mixed_fraction, peak_times,
+                            selectivity_table, shared_summary, time_course)
 
 rng = np.random.default_rng(0)
 U, N = 6, 30
@@ -106,3 +109,70 @@ def test_fake_session_schema(fake_session):
     assert d["selectivity"]["shap_z"].shape == (10, 21, 7) and d["selectivity"]["classes"].shape == (4, 7)
     assert d["selectivity"]["significant"].dtype == bool
     assert fake_session(with_selectivity=False)["selectivity"] is None
+
+
+def fake_state(T=21, U=5, K=2, active=(0,), seed=0, length_scale=1000.0):
+    r = np.random.default_rng(seed)
+    lam = np.zeros((T, U, K))
+    for k in active:
+        lam[:, :, k] = r.normal(1, .2, (T, U))
+    return {"full_model.cov_model.lambda_matrix": torch.tensor(lam),
+            "full_model.cov_model.length_scales": torch.full((K,), length_scale, dtype=torch.float64),
+            "full_model.cov_model.noise": torch.full((T, U), -4.0, dtype=torch.float64)}
+
+
+def test_shared_summary_rank_one():
+    s = shared_summary(fake_state(T=21, U=5, K=2))
+    assert s["spectrum"][0] > 0.99 and len(s["length_scales_s"]) == 1 and s["corr"].shape == (5, 5)
+    assert np.isnan(np.diag(s["corr"])).all() and 0 < s["fraction"] < 1
+    assert s["length_scales_s"][0] == pytest.approx(1000.0 * 0.2)
+
+
+def test_peak_times_uses_full_window():
+    curves = np.zeros((10, 21))
+    curves[0, 2] = 1.0
+    assert peak_times(curves)[0] == pytest.approx(-1.6)
+
+
+def test_time_course_abs_mean_over_units():
+    z = np.zeros((10, 21, 2))
+    z[0, 3] = [-2.0, 4.0]
+    assert time_course(z)[0, 3] == 3.0 and time_course(z).shape == (10, 21)
+
+
+def _sel_session(sig_row7):
+    sig = np.zeros((10, 4), bool)
+    sig[7] = sig_row7
+    return {"selectivity": {"significant": sig}}
+
+
+def test_selectivity_table_and_grey_cells():
+    pct, any_sel = selectivity_table([_sel_session([True, False, False, False])])
+    assert pct[0, 7] == 25.0 and any_sel[0, 7] and not any_sel[0, 0]
+
+
+def test_class_overlap_counts():
+    classes = np.array([[1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 0]], bool)
+    assert class_overlap(classes) == {"reward_prediction": 1, "reward_outcome": 0, "action_planning": 0,
+        "reward_prediction+reward_outcome": 1, "reward_prediction+action_planning": 0,
+        "reward_outcome+action_planning": 0, "reward_prediction+reward_outcome+action_planning": 0, "none": 1}
+    assert mixed_fraction(classes) == pytest.approx(1 / 3)
+
+
+def test_load_session_fills_shared_and_selectivity(tmp_path):
+    src = tmp_path / "src"
+    make_session(src, "Tony_A")
+    f = src / "Tony_A"
+    _dump(f / "mean_cov_lit_model_state.pkl", [fake_state(U=U)] * 10)
+    r = np.random.default_rng(1)
+    _dump(f / "shap" / "shap_values_standardized_null.pkl", r.normal(size=(7, 10, 21, U)))
+    sel = f / "selectivity"
+    _dump(sel / "variable_selectivity_standardized_null.pkl", r.random((10, U)))
+    _dump(sel / "variable_selectivity_q.pkl", r.random((10, U)))
+    _dump(sel / "variable_selectivity_significant.pkl", r.random((10, U)) < .5)
+    _dump(sel / "class_selectivity_significant.pkl", r.random((4, U)) < .5)
+    d = load_session("Tony_A", root=src, derived_root=tmp_path / "derived")
+    assert d["shared"]["corr"].shape == (U, U)
+    s = d["selectivity"]
+    assert s["shap_z"].shape == (10, 21, U) and s["effect"].shape == (10, U) and s["q"].shape == (10, U)
+    assert s["significant"].dtype == bool and s["classes"].shape == (4, U) and s["classes"].dtype == bool

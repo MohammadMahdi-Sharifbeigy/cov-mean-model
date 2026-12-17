@@ -2,6 +2,7 @@
 import os
 import pickle
 import warnings
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +21,7 @@ CLASSES = {
     "action_planning": ("tunp", "choice"),
 }
 BIN_TIMES = np.linspace(-2, 2, 21)
+BIN_WIDTH = 0.2
 METRICS = ("correlation", "r2", "mse")
 MODELS = ("baseline", "mean", "mean_cov")
 SPLITS = ("train", "valid")
@@ -62,11 +64,82 @@ def improved_units(trial_base, trial_model, lower_is_better):
     return multipletests(np.nan_to_num(p, nan=1.0), alpha=0.05, method="fdr_bh")[0] & np.array(better, bool)
 
 
+def shared_summary(state):
+    """Shared-covariance summary of one model state (port of proto_styles.shared_covariance and its summary lines)."""
+    lam = np.asarray(state["full_model.cov_model.lambda_matrix"].cpu().numpy(), float)
+    ls = np.log1p(np.exp(state["full_model.cov_model.length_scales"].cpu().numpy()))
+    noise = 1 / (1 + np.exp(-state["full_model.cov_model.noise"].cpu().numpy()))
+    T, U, _ = lam.shape
+    d = np.arange(T)[:, None] - np.arange(T)[None, :]
+    kt = np.exp(-0.5 * (d[None] / ls[:, None, None]) ** 2)
+    block = np.einsum("tuk,kts,svk->tusv", lam, kt, lam)
+    shared = block.reshape(T * U, T * U)
+    independent = 1.0 + noise.reshape(-1)
+    loading = np.sqrt((lam ** 2).sum(axis=(0, 1)))
+    ev = np.clip(np.linalg.eigvalsh(shared)[::-1], 0, None)
+    keep = loading > 0.05 * loading.max()
+    same_bin = np.mean([block[t, :, t, :] for t in range(T)], axis=0)
+    var = np.mean([np.diag(block[t, :, t, :]) + independent.reshape(T, U)[t] for t in range(T)], axis=0)
+    corr = same_bin / np.sqrt(var[:, None] * var[None, :])
+    np.fill_diagonal(corr, np.nan)
+    return {"fraction": float(np.trace(shared) / (np.trace(shared) + independent.sum())),
+            "spectrum": np.cumsum(ev) / ev.sum(),
+            "length_scales_s": ls[keep] * BIN_WIDTH, "loading_norm": loading[keep], "corr": corr}
+
+
+def time_course(shap_z):
+    """Mean over units of |shap_z|: (10, 21, U) -> (10, 21)."""
+    return np.abs(shap_z).mean(axis=2)
+
+
+def peak_times(curves, bin_times=BIN_TIMES):
+    """Time of the maximum of each curve over the whole window."""
+    return bin_times[np.argmax(curves, axis=1)]
+
+
+def selectivity_table(sessions):
+    """% of units selective per session x variable, and whether a session has at least one selective unit."""
+    sig = [np.asarray(s["selectivity"]["significant"], bool) for s in sessions]
+    pct = np.array([100.0 * x.mean(axis=1) for x in sig])
+    return pct, np.array([x.any(axis=1) for x in sig])
+
+
+def class_overlap(classes):
+    """Counts of units per combination of the three task classes (movement excluded), plus "none"."""
+    names = list(CLASSES)[1:]
+    task = np.asarray(classes, bool)[1:]
+    out = {}
+    for r in (1, 2, 3):
+        for combo in combinations(range(3), r):
+            out["+".join(names[i] for i in combo)] = int(sum(
+                all(task[i, u] if i in combo else not task[i, u] for i in range(3)) for u in range(task.shape[1])))
+    out["none"] = int((~task.any(axis=0)).sum())
+    return out
+
+
+def mixed_fraction(classes):
+    """Share of units with at least two task classes."""
+    return float((np.asarray(classes, bool)[1:].sum(axis=0) >= 2).mean())
+
+
 def _source_files(folder):
     files = [folder / f"{m}_{kind}_{s}_{model}.pkl"
              for m in METRICS for kind in ("unit", "trial") for s in SPLITS for model in MODELS]
     files += [folder / f"{n}.pkl" for n in _TRACE_FILES.values()]
-    return files
+    optional = [folder / "mean_cov_lit_model_state.pkl", folder / "shap" / "shap_values_standardized_null.pkl"]
+    optional += sorted((folder / "selectivity").glob("*.pkl"))
+    return files + [p for p in optional if p.exists()]
+
+
+def _selectivity(folder):
+    sel = folder / "selectivity"
+    if not (sel / "variable_selectivity_significant.pkl").exists():
+        return None
+    return {"shap_z": np.asarray(_load(folder / "shap" / "shap_values_standardized_null.pkl"), float).mean(axis=0),
+            "effect": np.asarray(_load(sel / "variable_selectivity_standardized_null.pkl"), float),
+            "q": np.asarray(_load(sel / "variable_selectivity_q.pkl"), float),
+            "significant": np.asarray(_load(sel / "variable_selectivity_significant.pkl"), bool),
+            "classes": np.asarray(_load(sel / "class_selectivity_significant.pkl"), bool)}
 
 
 def _load(path):
@@ -84,6 +157,7 @@ def _build(session, folder, source_mtime):
         return {s: {m: improved_units(trial[s][m][a], trial[s][m][b], m == "mse") for m in METRICS}
                 for s in SPLITS}
 
+    state = folder / "mean_cov_lit_model_state.pkl"
     return {
         "name": session,
         "monkey": session.split("_")[0],
@@ -93,8 +167,8 @@ def _build(session, folder, source_mtime):
         "improved": improved("mean", "mean_cov"),
         "improved_mean": improved("baseline", "mean"),
         "traces": {k: np.asarray(_load(folder / f"{v}.pkl")[0]) for k, v in _TRACE_FILES.items()},
-        "shared": None,
-        "selectivity": None,
+        "shared": shared_summary(_load(state)[0]) if state.exists() else None,
+        "selectivity": _selectivity(folder),
         "source_mtime": source_mtime,
     }
 

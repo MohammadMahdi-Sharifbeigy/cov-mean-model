@@ -22,6 +22,7 @@ CLASSES = {
 }
 BIN_TIMES = np.linspace(-2, 2, 21)
 BIN_WIDTH = 0.2
+DERIVED_VERSION = 2  # bump when the session dict schema changes
 METRICS = ("correlation", "r2", "mse")
 MODELS = ("baseline", "mean", "mean_cov")
 SPLITS = ("train", "valid")
@@ -170,6 +171,7 @@ def _build(session, folder, source_mtime):
         "shared": shared_summary(_load(state)[0]) if state.exists() else None,
         "selectivity": _selectivity(folder),
         "source_mtime": source_mtime,
+        "derived_version": DERIVED_VERSION,
     }
 
 
@@ -180,7 +182,7 @@ def load_session(session, root=CACHE_ROOT, derived_root=DERIVED_ROOT):
     if derived.exists():
         try:
             cached = _load(derived)
-            if cached["source_mtime"] >= source_mtime:
+            if cached.get("derived_version") == DERIVED_VERSION and cached["source_mtime"] >= source_mtime:
                 return cached
         except (EOFError, pickle.UnpicklingError, KeyError, AttributeError, ImportError):
             pass  # truncated or unreadable derived pickle: rebuild

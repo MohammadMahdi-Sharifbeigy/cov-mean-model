@@ -176,3 +176,14 @@ def test_load_session_fills_shared_and_selectivity(tmp_path):
     s = d["selectivity"]
     assert s["shap_z"].shape == (10, 21, U) and s["effect"].shape == (10, U) and s["q"].shape == (10, U)
     assert s["significant"].dtype == bool and s["classes"].shape == (4, U) and s["classes"].dtype == bool
+
+
+def test_load_session_rebuilds_when_version_missing(tmp_path):
+    src, der = tmp_path / "src", tmp_path / "derived"
+    make_session(src, "Tony_A")
+    _dump(src / "Tony_A" / "mean_cov_lit_model_state.pkl", [fake_state(U=U)] * 10)
+    stale = load_session("Tony_A", root=src, derived_root=der)
+    stale["shared"] = None
+    del stale["derived_version"]
+    _dump(der / "Tony_A.pkl", stale)  # old-schema pickle, source_mtime still current
+    assert load_session("Tony_A", root=src, derived_root=der)["shared"] is not None

@@ -3972,3 +3972,284 @@ def save_paper_figure(fig, name: str, out_dir="plot/paper") -> list[Path]:
     for p in paths:
         fig.savefig(p, dpi=600)
     return paths
+
+
+# ----- paper panels (ports of the approved prototype panels; each draws only into the axes it is given) -----
+from matplotlib.lines import Line2D
+from scipy.cluster.hierarchy import leaves_list, linkage
+from scipy.spatial.distance import squareform
+
+
+def style_b(ax) -> None:
+    """Offset axes: left and bottom spines 3 pt outward."""
+    for sp in ("left", "bottom"):
+        ax.spines[sp].set_position(("outward", 3))
+
+
+def _unit_size(n_units: int) -> float:
+    return 4 + 0.35 * n_units
+
+
+def _session_dot(ax, x, y, monkey: str, n_units: int, z: int = 2) -> None:
+    ax.scatter(x, y, s=_unit_size(n_units), marker=MONKEY_MARKER[monkey], color=MONKEY[monkey], lw=0.3,
+               edgecolor="white", zorder=z)
+
+
+def _monkey_handles(monkeys, n_units) -> list:
+    h = [Line2D([], [], ls="", marker=MONKEY_MARKER[k], color=MONKEY[k], ms=3.5, label=k)
+         for k in dict.fromkeys(monkeys)]
+    h += [Line2D([], [], ls="", marker="o", color="lightgrey", ms=np.sqrt(_unit_size(n)), label=f"{n} units")
+          for n in sorted({min(n_units), max(n_units)})]
+    return h
+
+
+def panel_unit_scatter(ax, train: tuple, valid: tuple, label_x: str, label_y: str, colour_x: str, colour_y: str,
+                       title: str, clip_percentile: float | None, delta_label: str,
+                       better_y: str = "mean + shared better", better_x: str = "task mean better") -> dict:
+    """Per-unit metric of model y against model x with a diagonal histogram of y - x in the top-right corner.
+
+    `train` and `valid` are (x, y, improved). clip_percentile None: no clipping; p: the lower axis limit is the p-th
+    percentile of all train and validation x and y values. Returns the fraction of points outside the axis and the
+    number plotted."""
+    sets = {"train": tuple(np.asarray(a) for a in train), "valid": tuple(np.asarray(a) for a in valid)}
+    sets = {k: (x, y, imp.astype(bool)) for k, (x, y, imp) in sets.items()}
+    names = {"train": "Train", "valid": "Validation"}
+    every = np.concatenate([np.r_[x, y] for x, y, _ in sets.values()])
+    lo = (every.min() if clip_percentile is None else np.percentile(every, clip_percentile)) - 0.02
+    hi = every.max() + 0.02
+    inside = {k: (x >= lo) & (y >= lo) for k, (x, y, _) in sets.items()}
+    gains = {k: (y - x)[inside[k]] for k, (x, y, _) in sets.items()}   # histograms show exactly the units drawn
+    n_all = sum(len(v[0]) for v in sets.values())
+    n_plotted = int(sum(m.sum() for m in inside.values()))
+    dot_size = 7 if n_all <= 300 else 3
+    # diagonal frame: u = (y - x)/sqrt2 across the identity line, v = (x + y)/sqrt2 along it
+    r2 = np.sqrt(2)
+    to_xy = lambda u, v: ((v - u) / r2, (v + u) / r2)
+    g_all = np.concatenate(list(gains.values()))
+    g_lo, g_hi = min(g_all.min(), -0.02), g_all.max()
+    v_data = max(((x + y)[inside[k]]).max() for k, (x, y, _) in sets.items() if inside[k].any()) / r2
+    for _ in range(4):                                  # raise the upper limit until the histogram fits in the corner
+        span = hi - lo
+        k_scale = 0.28 * span / ((g_hi - g_lo) / r2)
+        bar_h = 0.10 * span * r2
+        v_base = v_data + 0.055 * span * r2
+        hi = max(hi, (v_base + bar_h + k_scale * max(g_hi, -g_lo) / r2) / r2 + 0.02 * span)
+    span = hi - lo
+    ax.fill([lo, hi, lo], [lo, hi, hi], color=mix(colour_y, 0.07), lw=0, zorder=0)
+    ax.fill([lo, hi, hi], [lo, hi, lo], color=mix(colour_x, 0.14), lw=0, zorder=0)
+    ax.plot([lo, hi], [lo, hi], color="grey", lw=0.5, ls=(0, (2, 2)), zorder=1)
+    for z, split in enumerate(("train", "valid")):
+        x, y, imp = sets[split]
+        c = SPLIT[split]
+        ins = inside[split]
+        ax.scatter(x[imp & ins], y[imp & ins], s=dot_size, color=c, lw=0, alpha=0.35 if split == "train" else 0.5,
+                   zorder=2 + z, label=f"{names[split]} ({imp.sum()})")
+        if (~imp).any():
+            ax.scatter(x[~imp & ins], y[~imp & ins], s=dot_size, facecolor="none",
+                       edgecolor=mpl.colors.to_rgba(c, 0.6), lw=0.5, zorder=2 + z,
+                       label=f"{names[split]} n.s. ({(~imp).sum()})")
+    # histograms of the per-unit gain on the identity line; 0 lies on the line, bars point to the corner
+    width = next(w for w in (0.01, 0.02, 0.025, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0) if (g_hi - g_lo) / w <= 22)
+    edges = np.arange(np.floor(g_lo / width) * width, g_hi + width, width)
+    counts = {k: np.histogram(g, edges)[0] for k, g in gains.items()}
+    top = max(c.max() for c in counts.values())
+    # the farthest bar tip just meets the axes edge (v + |u| = sqrt2 * hi)
+    reach = max(bar_h * c / top + k_scale * max(abs(a), abs(b)) / r2
+                for cs in counts.values() for a, b, c in zip(edges[:-1], edges[1:], cs) if c)
+    v_base = r2 * hi - reach - 0.012 * span * r2
+    for split in ("train", "valid"):
+        h = bar_h * counts[split] / top
+        if split == "train":
+            for a, b, hh in zip(edges[:-1], edges[1:], h):
+                if hh:
+                    px, py = to_xy(k_scale * np.array([a, b, b, a]) / r2,
+                                   np.array([v_base, v_base, v_base + hh, v_base + hh]))
+                    ax.fill(px, py, color=SPLIT[split], alpha=0.35, lw=0.2, edgecolor="white", zorder=4)
+        else:                                           # step outline of the validation histogram
+            su = np.repeat(edges, 2)[1:-1]
+            sv = v_base + np.repeat(h, 2)
+            su = np.r_[edges[0], su, edges[-1]]
+            sv = np.r_[v_base, sv, v_base]
+            px, py = to_xy(k_scale * su / r2, sv)
+            ax.plot(px, py, color=SPLIT["valid"], lw=0.8, alpha=0.7, zorder=5, solid_joinstyle="miter")
+        if len(gains[split]):
+            m = np.median(gains[split])
+            mx, my = to_xy(np.array([k_scale * m] * 2) / r2, np.array([v_base, v_base + bar_h * 1.1]))
+            ax.plot(mx, my, color=SPLIT[split] if split == "train" else "black", lw=0.6, ls=(0, (1.5, 1)), zorder=6)
+    bx, by = to_xy(k_scale * np.array([edges[0], edges[-1]]) / r2, np.array([v_base, v_base]))
+    ax.plot(bx, by, color="black", lw=0.5, zorder=6, solid_capstyle="butt")
+    step = next(w for w in (0.1, 0.2, 0.3, 0.5, 1.0) if (g_hi - g_lo) / w <= 3.5)
+    for t in np.arange(np.ceil(edges[0] / step) * step, edges[-1] + 1e-9, step):
+        tx, ty = to_xy(np.array([k_scale * t] * 2) / r2, np.array([v_base, v_base - 0.015 * span * r2]))
+        ax.plot(tx, ty, color="black", lw=0.5, zorder=6)
+        lx, ly = to_xy(k_scale * t / r2, v_base - 0.045 * span * r2)
+        ax.text(lx, ly, f"{t + 0:g}".replace("-", "−"), rotation=-45, ha="center", va="center", fontsize=4.2, zorder=6)
+    lx, ly = to_xy(k_scale * edges[0] / r2 - 0.07 * span, v_base - 0.02 * span * r2)   # at the lower-right end
+    ax.text(lx, ly, delta_label, rotation=-45, ha="center", va="center", fontsize=5, zorder=6)
+    nx, ny = to_xy(k_scale * edges[0] / r2 - 0.07 * span, v_base - 0.075 * span * r2)
+    ax.text(nx, ny, "dotted: median", rotation=-45, ha="center", va="center", fontsize=4.2, color="#555555", zorder=6)
+    # which model is better on each side of the identity line (text colours: model colours, darkened for legibility)
+    ax.text(0.02, 0.975, better_y, transform=ax.transAxes, ha="left", va="top", fontsize=4.6,
+            color=mix(colour_y, 0.75))
+    ax.text(0.97, 0.03, better_x, transform=ax.transAxes, ha="right", va="bottom", fontsize=5,
+            color=tuple(0.7 * np.array(mpl.colors.to_rgb(colour_x))))
+    ax.set_xlim(lo, hi)
+    ax.set_ylim(lo, hi)
+    ax.set_aspect("equal")
+    ax.set_xlabel(label_x)
+    ax.set_ylabel(label_y)
+    handles, _ = ax.get_legend_handles_labels()
+    ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.0, 0.93), handletextpad=0.3,
+              title="Improved (FDR < 0.05)", title_fontsize=4.8, alignment="left", labelspacing=0.25, fontsize=4.8,
+              handlelength=1.2)
+    outside = float(1 - n_plotted / n_all)
+    note = outside_note(outside)
+    ax.set_title(title + (f"\n{note}" if note else ""), loc="left", linespacing=1.1, fontsize=5.5, color="grey")
+    return {"outside": outside, "n_plotted": n_plotted}
+
+
+def panel_session_paired(ax, values: dict, labels: dict, monkeys: list, n_units: list, ylabel: str) -> float:
+    """Style A: one dot per session and condition, lines pairing a session's conditions, median bars. A Wilcoxon
+    signed-rank bracket joins the last two conditions; returns its P (1 if the test cannot run)."""
+    rng = np.random.default_rng(0)
+    conds = list(values)
+    arr = np.array([np.asarray(values[c], float) for c in conds])          # (conditions, sessions)
+    for k in range(arr.shape[1]):
+        jit = rng.uniform(-0.12, 0.12)
+        ax.plot(np.arange(len(conds)) + jit, arr[:, k], color="grey", lw=0.35, alpha=0.6, zorder=1)
+        for j in range(len(conds)):
+            _session_dot(ax, j + jit, arr[j, k], monkeys[k], n_units[k])
+    for j in range(len(conds)):
+        med = np.nanmedian(arr[j])
+        ax.plot([j - 0.28, j + 0.28], [med, med], color="black", lw=1.2, zorder=3, solid_capstyle="butt")
+    ax.set_xticks(range(len(conds)), [labels[c] for c in conds])
+    ax.set_xlim(-0.5, len(conds) - 0.5)
+    ax.set_ylabel(ylabel)
+    a, b = arr[-2], arr[-1]
+    try:
+        p = float(wilcoxon(a, b)[1])
+    except ValueError:                                                      # all differences zero
+        p = 1.0
+    rng_y = np.nanmax(arr) - np.nanmin(arr)
+    top = max(np.nanmax(a), np.nanmax(b)) + 0.04 * rng_y
+    ax.plot([len(conds) - 2] * 2 + [len(conds) - 1] * 2, [top, top + 0.02 * rng_y, top + 0.02 * rng_y, top],
+            color="black", lw=0.5)
+    ax.text(len(conds) - 1.5, top + 0.024 * rng_y, "P < 0.001" if p < 1e-3 else f"P = {p:.2g}", ha="center",
+            va="bottom", fontsize=5.5)
+    ax.legend(handles=_monkey_handles(monkeys, n_units), loc="upper left", ncol=2, columnspacing=0.6,
+              handletextpad=0.1)
+    return p
+
+
+def panel_fraction_improved(ax, per_session: dict, pooled: dict, monkeys, n_units, ylabel: str) -> None:
+    """Style B: per-session percentage of improved units for each metric (dict key = tick label; values in percent,
+    one per session) with a line at the pooled percentage over all units."""
+    rng = np.random.default_rng(0)
+    style_b(ax)
+    for j, key in enumerate(per_session):
+        for k, v in enumerate(np.asarray(per_session[key], float)):
+            _session_dot(ax, j + rng.uniform(-0.12, 0.12), v, monkeys[k], n_units[k])
+        ax.plot([j - 0.3, j + 0.3], [pooled[key]] * 2, color=MODEL["mean_cov"], lw=1.2, zorder=3)
+        ax.text(j, 103, f"{pooled[key]:.0f}%", ha="center", va="bottom", fontsize=5.5)
+    ax.set_xticks(range(len(per_session)), list(per_session))
+    ax.set_ylim(0, 112)
+    ax.set_yticks([0, 50, 100])
+    ax.set_xlim(-0.5, len(per_session) - 0.5)
+    ax.set_ylabel(ylabel)
+    ax.set_title("line: all units pooled", loc="right", fontsize=5, color="grey")
+
+
+def panel_raincloud(ax, values_by_monkey: dict, ylabel: str, clip_percentile=(1, 99)) -> None:
+    """Style B: half violin, jittered units and median/IQR per monkey. The y range is the pooled clip percentiles
+    plus a margin (below 10 %, above 24 % of that range, room for the n labels); units outside are counted."""
+    rng = np.random.default_rng(0)
+    style_b(ax)
+    vals = {k: np.asarray(v, float)[np.isfinite(v)] for k, v in values_by_monkey.items()}
+    allg = np.concatenate(list(vals.values()))
+    lo_, hi_ = np.percentile(allg, clip_percentile)
+    ylo, yhi = lo_ - 0.1 * (hi_ - lo_), hi_ + 0.24 * (hi_ - lo_)
+    for i, (k, g) in enumerate(vals.items()):
+        vp = ax.violinplot(g, positions=[i - 0.05], widths=0.6, showextrema=False, points=400, bw_method=0.15)
+        for b in vp["bodies"]:
+            verts = b.get_paths()[0].vertices
+            verts[:, 0] = np.clip(verts[:, 0], -np.inf, i - 0.05)
+            b.set_facecolor(MONKEY[k])
+            b.set_alpha(0.45)
+            b.set_linewidth(0)
+        gin = g[(g > ylo) & (g < yhi)]
+        ax.scatter(i + 0.08 + rng.uniform(0, 0.18, len(gin)), gin, s=1.2, color=MONKEY[k], lw=0, alpha=0.7)
+        q1, med, q3 = np.percentile(g, [25, 50, 75])
+        ax.plot([i - 0.05, i - 0.05], [q1, q3], color="black", lw=1.2, solid_capstyle="butt")
+        ax.scatter(i - 0.05, med, s=5, color="white", zorder=3, lw=0)
+        ax.text(i, 1.0, f"n = {len(g)} units", transform=ax.get_xaxis_transform(), ha="center", va="top",
+                fontsize=5.5)
+    ax.axhline(0, color="grey", lw=0.5, ls=(0, (2, 2)), zorder=0)
+    ax.set_xticks(range(len(vals)), list(vals))
+    ax.set_xlim(-0.6, len(vals) - 0.4)
+    ax.set_ylim(ylo, yhi)
+    ax.set_title(f"{np.mean((allg < ylo) | (allg > yhi)) * 100:.1f}% of units outside the axis", loc="right",
+                 fontsize=5, color="grey", pad=8)
+    ax.set_ylabel(ylabel)
+
+
+def panel_time_course(ax, curves_by_monkey: dict, t, ylabel: str, shade_window: tuple | None = None) -> None:
+    """Mean line per monkey with a t-based 95% CI band across sessions (no band for a single session)."""
+    if shade_window is not None:
+        ax.axvspan(*shade_window, color="grey", alpha=0.12, lw=0, zorder=0)
+    for k, curves in curves_by_monkey.items():
+        curves = np.asarray(curves, float)
+        n = len(curves)
+        m = curves.mean(0)
+        if n > 1:
+            h = stats.t.ppf(0.975, n - 1) * curves.std(0, ddof=1) / np.sqrt(n)
+            ax.fill_between(t, m - h, m + h, color=MONKEY[k], alpha=0.25, lw=0)
+        ax.plot(t, m, color=MONKEY[k], lw=1.2, label=f"{k} (n = {n})")
+    ax.set_xlim(t[0], t[-1])
+    ax.set_ylabel(ylabel)
+    ax.legend(loc="lower right", title="mean ± 95% CI", title_fontsize=5)
+
+
+def panel_matrix(ax, M, cmap: str = "coolwarm", symmetric: bool = True, cluster: bool = False, grey_mask=None,
+                 colorbar_label: str | None = None) -> None:
+    """Matrix image without frame. symmetric: limits ±99th percentile of |M|. cluster: units reordered by average
+    linkage on 1 - M (NaN as 1). Cells where grey_mask is true are drawn grey. Optional colorbar."""
+    M = np.array(M, float)
+    mask = None if grey_mask is None else np.asarray(grey_mask, bool)
+    if cluster:
+        D = 1 - np.nan_to_num(M, nan=1.0)
+        np.fill_diagonal(D, 0)
+        idx = leaves_list(linkage(squareform(np.clip((D + D.T) / 2, 0, None), checks=False), "average"))
+        M = M[np.ix_(idx, idx)]
+        mask = None if mask is None else mask[np.ix_(idx, idx)]
+    shown = M if mask is None else np.ma.masked_where(mask, M)
+    if symmetric:
+        lim = np.nanpercentile(np.abs(shown.filled(np.nan) if mask is not None else shown), 99)
+        vmin, vmax = -lim, lim
+    else:
+        vmin, vmax = np.nanmin(M), np.nanmax(M)
+    if mask is not None:
+        ax.imshow(np.where(mask, 1.0, np.nan), cmap=mpl.colors.ListedColormap(["#D9D9D9"]), interpolation="nearest")
+    im = ax.imshow(shown, cmap=cmap, vmin=vmin, vmax=vmax, interpolation="nearest")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    if colorbar_label is not None:
+        cax = ax.inset_axes([1.04, 0.0, 0.045, 1.0])
+        ticks = [vmin, 0, vmax] if symmetric else [vmin, vmax]
+        cb = ax.figure.colorbar(im, cax=cax, ticks=ticks)
+        cb.ax.set_yticklabels(["0" if v == 0 else f"{v:.2f}" for v in ticks])
+        cb.outline.set_linewidth(0.4)
+        cb.ax.tick_params(size=1.5)
+        cb.set_label(colorbar_label, labelpad=1)
+
+
+def panel_placeholder(ax, text: str) -> None:
+    """Labelled box standing in for a schematic."""
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_visible(True)
+        sp.set_color("lightgrey")
+    ax.set_facecolor("#F5F5F2")
+    ax.text(0.5, 0.5, text, transform=ax.transAxes, ha="center", va="center", color="grey")

@@ -2,8 +2,18 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+import matplotlib as mpl
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _isolated_matplotlib():
+    """Keep rcParams changes (set_paper_style) and open figures from leaking between tests."""
+    with mpl.rc_context():
+        yield
+    plt.close("all")
 
 
 @pytest.fixture

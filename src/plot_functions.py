@@ -5055,7 +5055,7 @@ def figure_3(data: dict, trials: dict, group: str, example: str | None = None):
                 color=MONKEY[m], fontsize=5.5)
     ax.set_ylim(0, None)
     ax.set_xlabel("Units per session")
-    ax.set_ylabel("Held-out trials")
+    ax.set_ylabel("Trials per session")
     ax.set_title(_sessions_title(sessions), loc="left", fontweight="bold", pad=4)
     ax.margins(x=0.08)
     _letter_at(ax, "d", 0.035, 0.25)

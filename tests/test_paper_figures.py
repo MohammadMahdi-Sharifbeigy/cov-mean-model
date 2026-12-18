@@ -124,6 +124,7 @@ def test_figure_3_without_trials_uses_placeholder(fake_sessions):
     assert sum("cleaned trials not exported" in t for t in texts) == 3        # panels b, c and e
     assert any("Tony: 72 units, 120 trials" in t for t in texts)               # d: per-monkey totals
     assert any("Gin: 47 units, 80 trials" in t for t in texts)
+    assert "Trials per session" in [a.get_ylabel() for a in fig.axes]          # d: every trial appears once in CV
 
 
 def test_figure_3_with_trials(fake_sessions):

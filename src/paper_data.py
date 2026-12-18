@@ -2,6 +2,7 @@
 import os
 import pickle
 import warnings
+from datetime import datetime
 from itertools import combinations
 from pathlib import Path
 
@@ -22,7 +23,7 @@ CLASSES = {
 }
 BIN_TIMES = np.linspace(-2, 2, 21)
 BIN_WIDTH = 0.2
-DERIVED_VERSION = 2  # bump when the session dict schema changes
+DERIVED_VERSION = 3  # bump when any derived computation or schema changes
 METRICS = ("correlation", "r2", "mse")
 MODELS = ("baseline", "mean", "mean_cov")
 SPLITS = ("train", "valid")
@@ -30,20 +31,35 @@ EXAMPLE = {"Tony": "Tony_04Mar16_block1", "Gin": "Gin_30Sep15_block1", "all": "T
 
 _TRACE_FILES = {"Y": "Y_valid_mean", "baseline": "Y_valid_baseline_hat",
                 "mean": "Y_valid_mean_hat", "mean_cov": "Y_valid_mean_cov_hat"}
+_METRIC_FILES = ([f"{m}_{kind}_{s}_{model}.pkl" for m in METRICS for kind in ("unit", "trial") for s in SPLITS
+                  for model in MODELS] + [f"{n}.pkl" for n in _TRACE_FILES.values()])
+_SELECTIVITY_FILES = {"shap_z": "shap/shap_values_standardized_null.pkl",
+                      "effect": "selectivity/variable_selectivity_standardized_null.pkl",
+                      "q": "selectivity/variable_selectivity_q.pkl",
+                      "significant": "selectivity/variable_selectivity_significant.pkl",
+                      "classes": "selectivity/class_selectivity_significant.pkl",
+                      "thresholds": "selectivity/thresholds.pkl"}
+
+
+def session_sort_key(name):
+    """Tony before Gin, then recording date, then block number ('Tony_02Dec15_block3'); undated names last, by name."""
+    monkey, *rest = name.split("_")
+    try:
+        date = datetime.strptime(rest[0], "%d%b%y")
+        block = int(rest[1].removeprefix("block"))
+    except (IndexError, ValueError):
+        return ({"Tony": 0, "Gin": 1}.get(monkey, 2), 1, datetime.min, 0, name)
+    return ({"Tony": 0, "Gin": 1}.get(monkey, 2), 0, date, block, name)
 
 
 def list_sessions(group, need="metrics", root=CACHE_ROOT):
-    """Tony sessions sorted, then Gin sessions sorted, filtered by group ("Tony", "Gin" or "all")."""
-    required = ["r2_unit_valid_mean_cov.pkl"]
-    if need == "selectivity":
-        required.append("selectivity/variable_selectivity_significant.pkl")
+    """Sessions of the group ("Tony", "Gin" or "all") in session_sort_key order: Tony, then Gin, each by date and
+    block. A session is listed only when every file load_session reads for the metric figures is present, and for
+    need="selectivity" also every SHAP and selectivity file; a half-written session is skipped."""
+    required = _METRIC_FILES + (list(_SELECTIVITY_FILES.values()) if need == "selectivity" else [])
     names = [p.name for p in Path(root).iterdir()
              if p.is_dir() and p.name not in EXCLUDED_SESSIONS and all((p / r).exists() for r in required)]
-    out = []
-    for monkey in ("Tony", "Gin"):
-        if group in ("all", monkey):
-            out += sorted(n for n in names if n.split("_")[0] == monkey)
-    return out
+    return sorted((n for n in names if group in ("all", n.split("_")[0])), key=session_sort_key)
 
 
 def improved_units(trial_base, trial_model, lower_is_better):
@@ -124,23 +140,24 @@ def mixed_fraction(classes):
 
 
 def _source_files(folder):
-    files = [folder / f"{m}_{kind}_{s}_{model}.pkl"
-             for m in METRICS for kind in ("unit", "trial") for s in SPLITS for model in MODELS]
-    files += [folder / f"{n}.pkl" for n in _TRACE_FILES.values()]
+    files = [folder / f for f in _METRIC_FILES]
     optional = [folder / "mean_cov_lit_model_state.pkl", folder / "shap" / "shap_values_standardized_null.pkl"]
     optional += sorted((folder / "selectivity").glob("*.pkl"))
     return files + [p for p in optional if p.exists()]
 
 
 def _selectivity(folder):
-    sel = folder / "selectivity"
-    if not (sel / "variable_selectivity_significant.pkl").exists():
+    """SHAP and selectivity arrays, or None unless every file is present (results still being written).
+    min_effect is the standardized-effect threshold the selectivity analysis used (thresholds.pkl)."""
+    path = {k: folder / f for k, f in _SELECTIVITY_FILES.items()}
+    if not all(p.exists() for p in path.values()):
         return None
-    return {"shap_z": np.asarray(_load(folder / "shap" / "shap_values_standardized_null.pkl"), float).mean(axis=0),
-            "effect": np.asarray(_load(sel / "variable_selectivity_standardized_null.pkl"), float),
-            "q": np.asarray(_load(sel / "variable_selectivity_q.pkl"), float),
-            "significant": np.asarray(_load(sel / "variable_selectivity_significant.pkl"), bool),
-            "classes": np.asarray(_load(sel / "class_selectivity_significant.pkl"), bool)}
+    return {"shap_z": np.asarray(_load(path["shap_z"]), float).mean(axis=0),
+            "effect": np.asarray(_load(path["effect"]), float),
+            "q": np.asarray(_load(path["q"]), float),
+            "significant": np.asarray(_load(path["significant"]), bool),
+            "classes": np.asarray(_load(path["classes"]), bool),
+            "min_effect": float(_load(path["thresholds"])["min_effect"])}
 
 
 def _load(path):

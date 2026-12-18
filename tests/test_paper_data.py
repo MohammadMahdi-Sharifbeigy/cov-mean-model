@@ -29,10 +29,22 @@ def make_metrics(folder, seed=0):
         _dump(folder / f"{name}.pkl", [r.random((5, 21, U)) for _ in range(10)])
 
 
+def make_selectivity(folder, min_effect=5, seed=1):
+    """Every SHAP and selectivity file load_session reads, for U units."""
+    r = np.random.default_rng(seed)
+    _dump(folder / "shap" / "shap_values_standardized_null.pkl", r.normal(size=(7, 10, 21, U)))
+    sel = folder / "selectivity"
+    _dump(sel / "variable_selectivity_standardized_null.pkl", r.random((10, U)))
+    _dump(sel / "variable_selectivity_q.pkl", r.random((10, U)))
+    _dump(sel / "variable_selectivity_significant.pkl", r.random((10, U)) < .5)
+    _dump(sel / "class_selectivity_significant.pkl", r.random((4, U)) < .5)
+    _dump(sel / "thresholds.pkl", {"alpha": 0.05, "min_effect": min_effect})
+
+
 def make_session(root, name, selectivity=False):
     make_metrics(root / name)
     if selectivity:
-        _dump(root / name / "selectivity" / "variable_selectivity_significant.pkl", {})
+        make_selectivity(root / name)
 
 
 def test_improved_units_detects_better_model():
@@ -164,18 +176,37 @@ def test_load_session_fills_shared_and_selectivity(tmp_path):
     make_session(src, "Tony_A")
     f = src / "Tony_A"
     _dump(f / "mean_cov_lit_model_state.pkl", [fake_state(U=U)] * 10)
-    r = np.random.default_rng(1)
-    _dump(f / "shap" / "shap_values_standardized_null.pkl", r.normal(size=(7, 10, 21, U)))
-    sel = f / "selectivity"
-    _dump(sel / "variable_selectivity_standardized_null.pkl", r.random((10, U)))
-    _dump(sel / "variable_selectivity_q.pkl", r.random((10, U)))
-    _dump(sel / "variable_selectivity_significant.pkl", r.random((10, U)) < .5)
-    _dump(sel / "class_selectivity_significant.pkl", r.random((4, U)) < .5)
+    make_selectivity(f, min_effect=4)
     d = load_session("Tony_A", root=src, derived_root=tmp_path / "derived")
     assert d["shared"]["corr"].shape == (U, U)
     s = d["selectivity"]
     assert s["shap_z"].shape == (10, 21, U) and s["effect"].shape == (10, U) and s["q"].shape == (10, U)
     assert s["significant"].dtype == bool and s["classes"].shape == (4, U) and s["classes"].dtype == bool
+    assert s["min_effect"] == 4                                  # read from selectivity/thresholds.pkl
+
+
+def test_list_sessions_orders_by_monkey_date_block(tmp_path):
+    names = ["Tony_04Mar16_block1", "Tony_02Dec15_block3", "Gin_30Sep15_block1", "Tony_04Dec15_block10",
+             "Tony_02Feb16_block1", "Tony_02Dec15_block1", "Gin_01Sep15_block1", "Tony_04Dec15_block2"]
+    for n in names:
+        make_session(tmp_path, n)
+    assert list_sessions("all", root=tmp_path) == [
+        "Tony_02Dec15_block1", "Tony_02Dec15_block3", "Tony_04Dec15_block2", "Tony_04Dec15_block10",
+        "Tony_02Feb16_block1", "Tony_04Mar16_block1", "Gin_01Sep15_block1", "Gin_30Sep15_block1"]
+
+
+def test_list_sessions_skips_half_written(tmp_path):
+    make_session(tmp_path, "Tony_A", selectivity=True)
+    make_session(tmp_path, "Tony_B", selectivity=True)
+    (tmp_path / "Tony_B" / "Y_valid_mean_cov_hat.pkl").unlink()            # metrics half written
+    make_session(tmp_path, "Gin_A", selectivity=True)
+    (tmp_path / "Gin_A" / "selectivity" / "variable_selectivity_q.pkl").unlink()   # selectivity half written
+    make_session(tmp_path, "Gin_B", selectivity=True)
+    (tmp_path / "Gin_B" / "selectivity" / "thresholds.pkl").unlink()
+    assert list_sessions("all", "metrics", root=tmp_path) == ["Tony_A", "Gin_A", "Gin_B"]
+    assert list_sessions("all", "selectivity", root=tmp_path) == ["Tony_A"]
+    for name in ("Gin_A", "Gin_B"):                               # loads for the metric figures, no selectivity
+        assert load_session(name, root=tmp_path, derived_root=tmp_path / "derived")["selectivity"] is None
 
 
 def test_load_session_rebuilds_when_version_missing(tmp_path):

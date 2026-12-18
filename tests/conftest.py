@@ -40,7 +40,7 @@ def fake_session():
         np.fill_diagonal(shared["corr"], np.nan)
         selectivity = {"shap_z": rng.normal(0, 1, (10, 21, n_units)), "effect": rng.uniform(0, 10, (10, n_units)),
                        "q": rng.uniform(0, 1, (10, n_units)), "significant": rng.random((10, n_units)) < 0.3,
-                       "classes": rng.random((4, n_units)) < 0.3} if with_selectivity else None
+                       "classes": rng.random((4, n_units)) < 0.3, "min_effect": 5.0} if with_selectivity else None
         return {"name": f"{monkey}_fake", "monkey": monkey, "n_units": n_units, "n_trials_valid": n_trials,
                 "metric": metric, "improved": improved, "improved_mean": improved_mean, "traces": traces,
                 "shared": shared, "selectivity": selectivity, "source_mtime": 0.0}

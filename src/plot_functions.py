@@ -4603,15 +4603,11 @@ def _colorbar(ax, label: str, ticks=None, fmt: str = "{:g}") -> None:
     cb.set_label(label, labelpad=1)
 
 
-def figure_6(data: dict, group: str, example: str | None = None):
-    """Fig. 6: when each variable matters around the press, 183 x 150 mm, panels a-d."""
-    set_paper_style()
-    sessions, ex = _selectivity_sessions(data, group, example)
+def _panel_shap_maps(fig, cell, d: dict, letter_xy: tuple, letter: str = "a") -> list:
+    """Units x time maps of the signed standardized SHAP, one shared symmetric scale, with class headers.
+    `cell` is a gridspec cell (class headers sit 7.8 mm above it); letter_xy is the panel letter's (figure x, y)."""
     task_idx = [VARIABLES.index(v) for v in _TASK_ORDER]
-    fig = new_figure(183, 150)
-
-    # a: example session, units x time maps of the signed standardized SHAP, one shared symmetric scale
-    z = ex["selectivity"]["shap_z"]
+    z = d["selectivity"]["shap_z"]
     order = np.argsort(np.argmax(np.abs(z[task_idx]).mean(axis=0), axis=0), kind="stable")   # by peak time
     maps = [z[i][:, order].T for i in task_idx] + [_movement_sum(z)[:, order].T]
     lim = np.percentile(np.abs(np.concatenate([m.ravel() for m in maps])), 99)
@@ -4622,8 +4618,7 @@ def figure_6(data: dict, group: str, example: str | None = None):
     ratios = []
     for _, n in groups:
         ratios += [1] * n + [gap]
-    gs_a = GridSpec(1, len(ratios) - 1, figure=fig, left=0.075, right=0.915, top=0.885, bottom=0.675, wspace=0.12,
-                    width_ratios=ratios[:-1])
+    gs_a = GridSpecFromSubplotSpec(1, len(ratios) - 1, subplot_spec=cell, wspace=0.12, width_ratios=ratios[:-1])
     cols = [c for c, r in enumerate(ratios[:-1]) if r == 1]
     axes_a = []
     U = z.shape[2]
@@ -4639,7 +4634,7 @@ def figure_6(data: dict, group: str, example: str | None = None):
         if k == 0:
             ax.set_ylabel("Unit (sorted by peak time)")
             ax.set_yticks([1, U])
-            _letter_at(ax, "a", 0.035, 0.955)
+            _letter_at(ax, letter, *letter_xy)
         else:
             ax.set_yticks([])
         axes_a.append(ax)
@@ -4648,11 +4643,58 @@ def figure_6(data: dict, group: str, example: str | None = None):
     start = 0
     for cls, n in groups:                                # class headers with a coloured rule
         p0, p1 = axes_a[start].get_position(), axes_a[start + n - 1].get_position()
-        y = p0.y1 + 0.052
+        y = p0.y1 + 0.052 * 150 * MM / fig.get_figheight()      # 7.8 mm above the maps
         fig.add_artist(Line2D([p0.x0, p1.x1], [y, y], transform=fig.transFigure, color=CLASS[cls], lw=1.2))
-        fig.text((p0.x0 + p1.x1) / 2, y + 0.006, _CLASS_NAME[cls], ha="center", va="bottom", fontsize=6,
-                 fontweight="bold", color=_class_text(cls))
+        fig.text((p0.x0 + p1.x1) / 2, y + 0.006 * 150 * MM / fig.get_figheight(), _CLASS_NAME[cls], ha="center", va="bottom",
+                 fontsize=6, fontweight="bold", color=_class_text(cls))
         start += n
+    return axes_a
+
+
+_ROW_CLASS = [_VAR_CLASS[v] for v in _TASK_ORDER] + ["movement"]
+_ROW_NAME = [_VAR_NAME[v] for v in _TASK_ORDER] + [_MOVEMENT_NAME]
+
+
+def _selectivity_rows(sel: dict) -> tuple:
+    """(7, U) significance and effect: the six task variables, then movement (any of its four variables)."""
+    task_idx = [VARIABLES.index(v) for v in _TASK_ORDER]
+    sig = np.asarray(sel["significant"], bool)
+    eff = np.asarray(sel["effect"], float)
+    mov_eff = np.where(sig[_MOVEMENT_IDX], eff[_MOVEMENT_IDX], -np.inf).max(axis=0)
+    mov_eff = np.where(np.isfinite(mov_eff), mov_eff, eff[_MOVEMENT_IDX].max(axis=0))
+    return (np.vstack([sig[task_idx], np.asarray(sel["classes"], bool)[0]]),
+            np.vstack([eff[task_idx], mov_eff]))
+
+
+def _panel_selectivity_matrix(ax, d: dict) -> None:
+    """Variable x unit standardized effects of a session; non-significant cells grey, units sorted by class."""
+    sig, eff = _selectivity_rows(d["selectivity"])
+    cls_flags = np.asarray(d["selectivity"]["classes"], bool)[[1, 2, 3, 0]]          # task classes, then movement
+    keys = [-np.where(sig, eff, 0).max(axis=0)] + [~f for f in cls_flags[::-1]]
+    order = np.lexsort(keys)
+    panel_matrix(ax, eff[:, order], cmap=_SEQUENTIAL, symmetric=False, grey_mask=~sig[:, order])
+    ax.set_aspect("auto")
+    top = np.percentile(eff[sig], 99) if sig.any() else _EFFECT_THRESHOLD
+    ax.images[-1].set_clim(0, top)
+    ax.set_yticks(range(len(_ROW_NAME)), _ROW_NAME, fontsize=5)
+    for lab, cls in zip(ax.get_yticklabels(), _ROW_CLASS):
+        lab.set_color(_class_text(cls))
+    ax.tick_params(length=0)
+    ax.set_xlabel(f"Unit ({sig.shape[1]}), sorted by class selectivity")
+    _colorbar(ax, "Standardized\neffect", ticks=[0, _EFFECT_THRESHOLD, round(top)], fmt="{:.0f}")
+
+
+def figure_6(data: dict, group: str, example: str | None = None):
+    """Fig. 6: when each variable matters around the press, 183 x 150 mm, panels a-d."""
+    set_paper_style()
+    sessions, ex = _selectivity_sessions(data, group, example)
+    task_idx = [VARIABLES.index(v) for v in _TASK_ORDER]
+    fig = new_figure(183, 150)
+
+    # a: example session, units x time maps of the signed standardized SHAP, one shared symmetric scale
+    cell_a = GridSpec(1, 1, figure=fig, left=0.075, right=0.915, top=0.885, bottom=0.675)[0, 0]
+    axes_a = _panel_shap_maps(fig, cell_a, ex, letter_xy=(0.035, 0.955))
+    U = ex["selectivity"]["shap_z"].shape[2]
     fig.text(axes_a[0].get_position().x0, 0.975, f"Example session: {_session_title(ex['name'])} ({U} units)",
              ha="left", va="top", fontsize=6, fontweight="bold")
 
@@ -4742,18 +4784,8 @@ def figure_7(data: dict, group: str, example: str | None = None):
     n_units = [d["n_units"] for d in sessions]
     fig = new_figure(183, 150)
 
-    def by_row(sel: dict) -> tuple:
-        """(7, U) significance and effect: the six task variables, then movement (any of its four variables)."""
-        sig = np.asarray(sel["significant"], bool)
-        eff = np.asarray(sel["effect"], float)
-        mov_eff = np.where(sig[_MOVEMENT_IDX], eff[_MOVEMENT_IDX], -np.inf).max(axis=0)
-        mov_eff = np.where(np.isfinite(mov_eff), mov_eff, eff[_MOVEMENT_IDX].max(axis=0))
-        return (np.vstack([sig[task_idx], np.asarray(sel["classes"], bool)[0]]),
-                np.vstack([eff[task_idx], mov_eff]))
-
-    row_class = [_VAR_CLASS[v] for v in _TASK_ORDER] + ["movement"]
-    row_name = [_VAR_NAME[v] for v in _TASK_ORDER] + [_MOVEMENT_NAME]
-    sig_rows = [by_row(d["selectivity"])[0] for d in sessions]
+    row_class, row_name = _ROW_CLASS, _ROW_NAME
+    sig_rows = [_selectivity_rows(d["selectivity"])[0] for d in sessions]
 
     # a: % selective units per variable, grouped by class; session dots and the pooled line
     gs1 = GridSpec(1, 2, figure=fig, left=0.155, right=0.985, top=0.92, bottom=0.7, wspace=0.33,
@@ -4904,21 +4936,195 @@ def figure_7(data: dict, group: str, example: str | None = None):
     # e: example session, variable x unit effect sizes; non-significant cells grey, units sorted by class
     gs3 = GridSpec(1, 1, figure=fig, left=0.135, right=0.9, top=0.2, bottom=0.05)
     ax = fig.add_subplot(gs3[0, 0])
-    sig, eff = by_row(ex["selectivity"])
-    cls_flags = np.asarray(ex["selectivity"]["classes"], bool)[[1, 2, 3, 0]]          # task classes, then movement
-    keys = [-np.where(sig, eff, 0).max(axis=0)] + [~f for f in cls_flags[::-1]]
-    order = np.lexsort(keys)
-    panel_matrix(ax, eff[:, order], cmap=_SEQUENTIAL, symmetric=False, grey_mask=~sig[:, order])
-    ax.set_aspect("auto")
-    top = np.percentile(eff[sig], 99) if sig.any() else _EFFECT_THRESHOLD
-    ax.images[-1].set_clim(0, top)
-    ax.set_yticks(range(len(row_name)), row_name, fontsize=5)
-    for lab, cls in zip(ax.get_yticklabels(), row_class):
-        lab.set_color(_class_text(cls))
-    ax.tick_params(length=0)
-    ax.set_xlabel(f"Unit ({sig.shape[1]}), sorted by class selectivity")
+    _panel_selectivity_matrix(ax, ex)
     ax.set_title(f"Example session: {_session_title(ex['name'])}; grey: not selective", loc="left",
                  fontweight="bold", pad=4)
-    _colorbar(ax, "Standardized\neffect", ticks=[0, _EFFECT_THRESHOLD, round(top)], fmt="{:.0f}")
     _letter_at(ax, "e", 0.035)
+    return fig
+
+
+# ----- paper figure 3 (data and task) and the per-session galleries -----
+_TRIALS_MISSING = "cleaned trials not exported"
+_TASK_VAR_CLASS = {"tslp": "reward_prediction", "tunp": "action_planning", "rew_ratio": "reward_prediction"}
+
+
+def _task_var(tr: dict, name: str) -> np.ndarray:
+    return np.asarray(tr["task_vars"], float)[:, list(tr["task_var_names"]).index(name)]
+
+
+def _panel_press_heatmap(fig, ax, d: dict, tr: dict) -> None:
+    """Units x time heatmap of the trial-averaged rate, z-scored per unit, units sorted by peak time."""
+    rate = np.asarray(tr["spikes"], float).mean(axis=0) / BIN_WIDTH                   # (units, bins)
+    sd = rate.std(axis=1, keepdims=True)
+    z = (rate - rate.mean(axis=1, keepdims=True)) / np.where(sd > 0, sd, 1)
+    z = z[np.argsort(np.argmax(z, axis=1), kind="stable")]
+    lim = np.percentile(np.abs(z), 99)
+    U = len(z)
+    ax.set_label("fig3b")
+    ax.imshow(z, cmap="coolwarm", vmin=-lim, vmax=lim, aspect="auto", interpolation="nearest",
+              extent=(BIN_TIMES[0] - 0.1, BIN_TIMES[-1] + 0.1, U + 0.5, 0.5))
+    ax.axvline(0, color="black", lw=0.4, ls=(0, (2, 2)))
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    ax.set_xticks([-2, -1, 0, 1, 2])
+    ax.set_yticks([1, U])
+    ax.set_xlabel("Time from press (s)")
+    ax.set_ylabel("Unit (sorted by peak time)")
+    ax.set_title(f"Example session: {_session_title(d['name'])} ({U} units)", loc="left", fontweight="bold", pad=4)
+    _colorbar(ax, "Rate (z-score)", ticks=[-np.floor(lim), 0, np.floor(lim)], fmt="{:.0f}")
+
+
+def _panel_task_variables(fig, cell, tr: dict) -> list:
+    """Three task-variable distributions and P(switch) after rewarded vs unrewarded presses."""
+    sub = GridSpecFromSubplotSpec(1, 4, subplot_spec=cell, wspace=0.55, width_ratios=[1, 1, 1, 0.8])
+    axes = []
+    labels = {"tslp": "Time since last\npress (s)", "tunp": "Time until next\npress (s)", "rew_ratio": "Reward ratio\n"}
+    for j, name in enumerate(("tslp", "tunp", "rew_ratio")):
+        ax = fig.add_subplot(sub[0, j])
+        v = _task_var(tr, name)
+        v = v[np.isfinite(v)]
+        hi = np.percentile(v, 99)
+        ax.hist(v[v <= hi], bins=25, color=CLASS[_TASK_VAR_CLASS[name]], lw=0)
+        ax.set_xlabel(labels[name])
+        ax.set_ylabel("Trials" if j == 0 else "")
+        ax.locator_params(axis="both", nbins=4)
+        axes.append(ax)
+    ax = fig.add_subplot(sub[0, 3])
+    rew, switch = _task_var(tr, "rew") > 0.5, _task_var(tr, "choice") > 0.5
+    for k, (mask, label, colour) in enumerate(((rew, "Rewarded", CLASS["reward_outcome"]),
+                                                (~rew, "Unrewarded", "#C9C9C9"))):
+        p = switch[mask].mean() if mask.any() else np.nan
+        ax.bar(k, 0 if np.isnan(p) else p, color=colour, width=0.65, lw=0)
+        ax.text(k, 0 if np.isnan(p) else p, "n/a" if np.isnan(p) else f"{p:.2f}", ha="center", va="bottom", fontsize=5)
+        ax.text(k, -0.04, f"n = {int(mask.sum())}", ha="center", va="top", fontsize=5, color="grey",
+                transform=ax.get_xaxis_transform())
+    ax.set_xticks([0, 1], ["Rewarded", "Unrewarded"], fontsize=5)
+    ax.tick_params(axis="x", length=0, pad=9)
+    ax.set_ylim(0, 1.1)
+    ax.set_ylabel("P(switch box)")
+    axes.append(ax)
+    return axes
+
+
+def figure_3(data: dict, trials: dict, group: str, example: str | None = None):
+    """Fig. 3: data and task, 183 x 140 mm, panels a-e. b, c and e need the cleaned trials (`trials` maps session
+    names to load_trials results or None); without them the panel is a placeholder."""
+    set_paper_style()
+    sessions = _group_sessions(data, group)
+    ex = data[example or EXAMPLE[group]]
+    ex_trials = trials.get(ex["name"])
+    fig = new_figure(183, 125)
+    left, right = 0.09, 0.96
+
+    # a: arena and task schematic (hand-drawn later); b: example session heatmap
+    gs = GridSpec(1, 2, figure=fig, left=left, right=right, top=0.93, bottom=0.67, wspace=0.28,
+                  width_ratios=[1.1, 1])
+    ax = fig.add_subplot(gs[0, 0])
+    panel_placeholder(ax, "arena and task schematic")
+    _letter_at(ax, "a", 0.035)
+    ax = fig.add_subplot(gs[0, 1])
+    if ex_trials is None:
+        panel_placeholder(ax, _TRIALS_MISSING)
+    else:
+        _panel_press_heatmap(fig, ax, ex, ex_trials)
+    _letter_at(ax, "b", 0.52)
+
+    # c: task variables of the example session
+    cell = GridSpec(1, 1, figure=fig, left=left, right=right, top=0.49, bottom=0.355)[0, 0]
+    if ex_trials is None:
+        ax = fig.add_subplot(cell)
+        panel_placeholder(ax, _TRIALS_MISSING)
+        axes_c = [ax]
+    else:
+        axes_c = _panel_task_variables(fig, cell, ex_trials)
+        fig.text(left, 0.535, f"Example session: {_session_title(ex['name'])}", ha="left", va="center",
+                 fontsize=6, fontweight="bold")
+    _letter_at(axes_c[0], "c", 0.035, 0.52 if ex_trials is not None else None)
+
+    gs = GridSpec(1, 2, figure=fig, left=left, right=right, top=0.22, bottom=0.08, wspace=0.28)
+    # d: units vs trials per session
+    ax = fig.add_subplot(gs[0, 0])
+    style_b(ax)
+    for d in sessions:
+        _session_dot(ax, d["n_units"], d["n_trials_valid"], d["monkey"], d["n_units"])
+    monkeys = [m for m in ("Tony", "Gin") if any(d["monkey"] == m for d in sessions)]
+    for i, m in enumerate(monkeys):
+        mine = [d for d in sessions if d["monkey"] == m]
+        ax.text(0.02, 0.98 - 0.13 * i, f"{m}: {sum(d['n_units'] for d in mine)} units, "
+                f"{sum(d['n_trials_valid'] for d in mine)} trials", transform=ax.transAxes, ha="left", va="top",
+                color=MONKEY[m], fontsize=5.5)
+    ax.set_ylim(0, None)
+    ax.set_xlabel("Units per session")
+    ax.set_ylabel("Held-out trials")
+    ax.set_title(_sessions_title(sessions), loc="left", fontweight="bold", pad=4)
+    ax.margins(x=0.08)
+    _letter_at(ax, "d", 0.035, 0.25)
+
+    # e: press-aligned PSTH of all units, median and IQR across units, per monkey
+    ax = fig.add_subplot(gs[0, 1])
+    drawn = False
+    for m in monkeys:
+        rates = [np.asarray(trials[d["name"]]["spikes"], float).mean(axis=0) / BIN_WIDTH
+                 for d in sessions if d["monkey"] == m and trials.get(d["name"]) is not None]
+        if not rates:
+            continue
+        r = np.concatenate(rates)
+        q1, med, q3 = np.percentile(r, [25, 50, 75], axis=0)
+        ax.fill_between(BIN_TIMES, q1, q3, color=MONKEY[m], alpha=0.25, lw=0)
+        ax.plot(BIN_TIMES, med, color=MONKEY[m], lw=1.2, label=f"{m} ({len(r)} units)")
+        drawn = True
+    if drawn:
+        ax.axvline(0, color="grey", lw=0.4, ls=(0, (2, 2)), zorder=0)
+        ax.set_xlim(BIN_TIMES[0], BIN_TIMES[-1])
+        ax.set_ylim(0, None)
+        ax.set_xlabel("Time from press (s)")
+        ax.set_ylabel("Firing rate (spikes s$^{-1}$)")
+        ax.legend(loc="upper left", title="median and IQR across units", title_fontsize=5, alignment="left")
+    else:
+        panel_placeholder(ax, _TRIALS_MISSING)
+    _letter_at(ax, "e", 0.52, 0.25)
+    return fig
+
+
+def session_gallery(d: dict, trials: dict | None):
+    """One page per session with the example panels of Figs 4-7: example traces and the two unit scatters, the
+    shared-correlation matrix and, when the session has selectivity results, the selectivity matrix and the SHAP
+    maps. `trials` is accepted for symmetry with figure_3 and not used yet."""
+    set_paper_style()
+    has_sel = d["selectivity"] is not None
+    height = 163 if has_sel else 113
+    fig = new_figure(183, height)
+
+    def frac(mm_from_top: float) -> float:
+        return 1 - mm_from_top / height
+
+    fig.text(0.02, frac(4), f"{_session_title(d['name'])} ({d['n_units']} units)", ha="left", va="center",
+             fontsize=7, fontweight="bold")
+    gs = GridSpec(1, 3, figure=fig, left=0.065, right=0.955, top=frac(17), bottom=frac(57), wspace=0.42,
+                  width_ratios=[1.25, 1, 1])
+    _panel_example_traces(fig, gs[0, 0], d, "mean", "mean_cov", letter_dx=-0.16)
+    for a in fig.axes:
+        if a.get_title(loc="left").startswith("Example session"):
+            a.set_title("One held-out trial", loc="left", pad=11, fontweight="bold")
+    for j, (x_model, y_model, flags, better_y, better_x, letter) in enumerate((
+            ("baseline", "mean", "improved_mean", "task mean better", "PSTH better", "b"),
+            ("mean", "mean_cov", "improved", "mean + shared better", "task mean better", "c"))):
+        ax = fig.add_subplot(gs[0, 1 + j])
+        _panel_model_scatter(ax, [d], d, "all", False, x_model, y_model, flags, better_y, better_x)
+        panel_letter(ax, letter, dx=-0.24)
+    ax = fig.add_subplot(GridSpec(1, 1, figure=fig, left=0.085, right=0.255, top=frac(69), bottom=frac(106))[0, 0])
+    if d["shared"] is None:
+        panel_placeholder(ax, "No shared model")
+    else:
+        panel_matrix(ax, d["shared"]["corr"], cluster=True, colorbar_label="Learned shared correlation")
+        ax.set_xlabel(f"Unit (n = {d['shared']['corr'].shape[0]}, clustered)")
+        ax.set_ylabel("Unit")
+    _letter_at(ax, "d", 0.035)
+    if has_sel:
+        ax = fig.add_subplot(GridSpec(1, 1, figure=fig, left=0.5, right=0.9, top=frac(69), bottom=frac(96))[0, 0])
+        _panel_selectivity_matrix(ax, d)
+        ax.set_title("Selectivity; grey: not selective", loc="left", fontweight="bold", pad=4)
+        _letter_at(ax, "e", 0.31)
+        cell = GridSpec(1, 1, figure=fig, left=0.075, right=0.915, top=frac(123), bottom=frac(150))[0, 0]
+        _panel_shap_maps(fig, cell, d, letter_xy=(0.035, frac(110)), letter="f")
     return fig

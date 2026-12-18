@@ -1,3 +1,5 @@
+import re
+
 import numpy as np
 
 from src.plot_functions import figure_4, figure_5
@@ -53,3 +55,45 @@ def test_figure_4_layout(fake_sessions):
     assert letters_of(fig) == list("abcde")
     assert any("PSTH better" in t for t in all_text(fig))
     assert any("correlation" in a.get_ylabel().lower() for a in fig.axes)
+
+
+def test_figure_6_layout(fake_sessions):
+    from src.plot_functions import figure_6
+    fig = figure_6(fake_sessions, "all", example="Tony_0")
+    assert abs(fig.get_figwidth() * 25.4 - 183) < .5
+    assert fig.get_figheight() * 25.4 <= 247
+    assert letters_of(fig) == list("abcd")
+    small = [a for a in fig.axes if a.get_label() == "fig6b"]
+    assert len(small) == 6
+    assert all(any(p.get_alpha() == 0.06 for p in a.patches) for a in small)      # -1 to +2 s window shaded
+    assert any("Tony n = 3, Gin n = 2" in t for t in all_text(fig))
+
+
+def test_figure_7_layout(fake_sessions):
+    from src.plot_functions import figure_7
+    fig = figure_7(fake_sessions, "all", example="Tony_0")
+    assert abs(fig.get_figwidth() * 25.4 - 183) < .5
+    assert fig.get_figheight() * 25.4 <= 247
+    assert letters_of(fig) == list("abcde")
+    counts = [t.get_text() for a in fig.axes for t in a.texts if re.fullmatch(r"\d+/\d+", t.get_text())]
+    assert len(counts) == 7                           # "n/N sessions" per variable column
+    assert any(len(l.get_ydata()) and np.all(np.asarray(l.get_ydata(), float) == 5)
+               for a in fig.axes for l in a.lines)
+
+
+def test_figures_6_7_use_only_sessions_with_selectivity(fake_sessions):
+    from src.plot_functions import figure_6, figure_7
+    fake_sessions["Tony_2"]["selectivity"] = None
+    for f in (figure_6, figure_7):
+        texts = all_text(f(fake_sessions, "Tony", example="Tony_0"))
+        assert any("Tony sessions (n = 2)" in t for t in texts)
+        assert not any("Gin" in t for t in texts)
+
+
+def test_figures_6_7_example_without_selectivity(fake_sessions):
+    import pytest
+    from src.plot_functions import figure_6, figure_7
+    fake_sessions["Tony_0"]["selectivity"] = None
+    for f in (figure_6, figure_7):
+        with pytest.raises(ValueError, match="Tony_0"):
+            f(fake_sessions, "all", example="Tony_0")

@@ -4537,3 +4537,388 @@ def figure_4(data: dict, group: str, example: str | None = None, pooled_b: bool 
     _panel_gain_raincloud(ax, sessions, "baseline", "mean", "Δr per unit\n(task mean − PSTH)")
     panel_letter(ax, "e", dx=-0.2)
     return fig
+
+
+# ----- paper figures 6 and 7 (timing of the attributions, selectivity) -----
+from src.paper_data import CLASSES, VARIABLES, class_overlap, mixed_fraction, peak_times, selectivity_table, time_course
+
+_VAR_NAME = {"tslp": "Time since last press", "last_choice": "Last choice", "rew_ratio": "Reward ratio",
+             "rew": "Reward", "tunp": "Time until next press", "choice": "Choice"}
+_MOVEMENT_NAME = "Movement (x, y, d, motion)"
+_CLASS_NAME = {"reward_prediction": "Reward prediction", "reward_outcome": "Reward outcome",
+               "action_planning": "Action planning", "movement": "Movement"}
+_TASK_ORDER = ("tslp", "last_choice", "rew_ratio", "rew", "tunp", "choice")     # grouped by class, as in the text
+_TASK_CLASSES = ("reward_prediction", "reward_outcome", "action_planning")
+_VAR_CLASS = {v: c for c, members in CLASSES.items() for v in members}
+_MOVEMENT_IDX = [VARIABLES.index(v) for v in CLASSES["movement"]]
+_SELECTIVITY_WINDOW = (-1, 2)
+_EFFECT_THRESHOLD = 5
+_SEQUENTIAL = "Reds"                                     # magnitudes; no grey, green or purple (monkeys, grey mask)
+
+
+def _class_text(cls: str) -> tuple:
+    """Class colour darkened for text (the planning yellow is too light for small type)."""
+    return tuple(0.8 * np.array(mpl.colors.to_rgb(CLASS[cls])))
+
+
+def _selectivity_sessions(data: dict, group: str, example: str | None) -> tuple:
+    """Sessions of the group with selectivity results, and the example session (which must have them)."""
+    sessions = [d for d in _group_sessions(data, group) if d["selectivity"] is not None]
+    name = example or EXAMPLE[group]
+    if data[name]["selectivity"] is None:
+        raise ValueError(f"Example session {name} has no selectivity results; choose another example.")
+    return sessions, data[name]
+
+
+def _movement_sum(shap_z) -> np.ndarray:
+    """Signed standardized SHAP summed over the four movement variables: (10, T, U) -> (T, U)."""
+    return np.asarray(shap_z)[_MOVEMENT_IDX].sum(axis=0)
+
+
+def _center_xlabel(axes: list, text: str, below_in: float = 0.2) -> None:
+    """One x label centred under a row of axes (set on the first axes), `below_in` inches under them."""
+    a0, a1 = axes[0].get_position(), axes[-1].get_position()
+    axes[0].set_xlabel(text)
+    axes[0].xaxis.set_label_coords(((a0.x0 + a1.x1) / 2 - a0.x0) / a0.width,
+                                   -below_in / (a0.height * axes[0].figure.get_figheight()))
+
+
+def _letter_at(ax, letter: str, fig_x: float, fig_y: float | None = None) -> None:
+    """Panel letter whose right edge is at figure x `fig_x` (and bottom at figure y `fig_y`, default: axes top)."""
+    panel_letter(ax, letter)
+    pos = ax.get_position()
+    ax.texts[-1].set_x((fig_x - pos.x0) / pos.width)
+    if fig_y is not None:
+        ax.texts[-1].set_y((fig_y - pos.y0) / pos.height)
+
+
+def _colorbar(ax, label: str, ticks=None, fmt: str = "{:g}") -> None:
+    im = ax.images[-1]
+    cax = ax.inset_axes([1.03, 0.0, 0.035, 1.0])
+    cb = ax.figure.colorbar(im, cax=cax, ticks=ticks)
+    if ticks is not None:
+        cb.ax.set_yticklabels([fmt.format(t) for t in ticks])
+    cb.outline.set_linewidth(0.4)
+    cb.ax.tick_params(size=1.5)
+    cb.set_label(label, labelpad=1)
+
+
+def figure_6(data: dict, group: str, example: str | None = None):
+    """Fig. 6: when each variable matters around the press, 183 x 150 mm, panels a-d."""
+    set_paper_style()
+    sessions, ex = _selectivity_sessions(data, group, example)
+    task_idx = [VARIABLES.index(v) for v in _TASK_ORDER]
+    fig = new_figure(183, 150)
+
+    # a: example session, units x time maps of the signed standardized SHAP, one shared symmetric scale
+    z = ex["selectivity"]["shap_z"]
+    order = np.argsort(np.argmax(np.abs(z[task_idx]).mean(axis=0), axis=0), kind="stable")   # by peak time
+    maps = [z[i][:, order].T for i in task_idx] + [_movement_sum(z)[:, order].T]
+    lim = np.percentile(np.abs(np.concatenate([m.ravel() for m in maps])), 99)
+    titles = ["Time since\nlast press", "Last choice", "Reward ratio", "Reward", "Time until\nnext press", "Choice",
+              "Sum of x, y,\nd and motion"]
+    groups = (("reward_prediction", 3), ("reward_outcome", 1), ("action_planning", 2), ("movement", 1))
+    gap = 0.3
+    ratios = []
+    for _, n in groups:
+        ratios += [1] * n + [gap]
+    gs_a = GridSpec(1, len(ratios) - 1, figure=fig, left=0.075, right=0.915, top=0.885, bottom=0.675, wspace=0.12,
+                    width_ratios=ratios[:-1])
+    cols = [c for c, r in enumerate(ratios[:-1]) if r == 1]
+    axes_a = []
+    U = z.shape[2]
+    for k, (col, m, title) in enumerate(zip(cols, maps, titles)):
+        ax = fig.add_subplot(gs_a[0, col])
+        ax.imshow(m, cmap="coolwarm", vmin=-lim, vmax=lim, aspect="auto", interpolation="nearest",
+                  extent=(BIN_TIMES[0] - 0.1, BIN_TIMES[-1] + 0.1, U + 0.5, 0.5))
+        ax.axvline(0, color="black", lw=0.4, ls=(0, (2, 2)))
+        ax.set_xticks([-2, 0, 2])
+        ax.set_title(title, fontsize=5.5, linespacing=1.0, pad=2)
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+        if k == 0:
+            ax.set_ylabel("Unit (sorted by peak time)")
+            ax.set_yticks([1, U])
+            _letter_at(ax, "a", 0.035, 0.955)
+        else:
+            ax.set_yticks([])
+        axes_a.append(ax)
+    _center_xlabel(axes_a, "Time from press (s)")
+    _colorbar(axes_a[-1], "Standardized SHAP", ticks=[-np.floor(lim * 10) / 10, 0, np.floor(lim * 10) / 10])
+    start = 0
+    for cls, n in groups:                                # class headers with a coloured rule
+        p0, p1 = axes_a[start].get_position(), axes_a[start + n - 1].get_position()
+        y = p0.y1 + 0.052
+        fig.add_artist(Line2D([p0.x0, p1.x1], [y, y], transform=fig.transFigure, color=CLASS[cls], lw=1.2))
+        fig.text((p0.x0 + p1.x1) / 2, y + 0.006, _CLASS_NAME[cls], ha="center", va="bottom", fontsize=6,
+                 fontweight="bold", color=_class_text(cls))
+        start += n
+    fig.text(axes_a[0].get_position().x0, 0.975, f"Example session: {_session_title(ex['name'])} ({U} units)",
+             ha="left", va="top", fontsize=6, fontweight="bold")
+
+    # b: population time course per task variable, mean and 95% CI across sessions per monkey
+    curves = [time_course(d["selectivity"]["shap_z"]) for d in sessions]
+    gs_b = GridSpec(1, 7, figure=fig, left=0.075, right=0.985, top=0.555, bottom=0.42, wspace=0.42,
+                    width_ratios=[1] * 6 + [0.55])
+    axes_b = []
+    for j, (v, i) in enumerate(zip(_TASK_ORDER, task_idx)):
+        ax = fig.add_subplot(gs_b[0, j])
+        ax.set_label("fig6b")
+        ax.axvspan(*_SELECTIVITY_WINDOW, color="grey", alpha=0.06, lw=0, zorder=0)
+        by_monkey = {}
+        for d, c in zip(sessions, curves):
+            by_monkey.setdefault(d["monkey"], []).append(c[i])
+        panel_time_course(ax, by_monkey, BIN_TIMES, "Mean |standardized\nSHAP| over units" if j == 0 else "")
+        ax.get_legend().remove()
+        ax.axvline(0, color="grey", lw=0.4, ls=(0, (2, 2)), zorder=0)
+        ax.set_xticks([-2, -1, 0, 1, 2], ["−2", "", "0", "", "2"])
+        ax.set_ylim(0, None)
+        ax.locator_params(axis="y", nbins=3)
+        ax.set_title(_VAR_NAME[v], fontsize=5.5, pad=2, color=_class_text(_VAR_CLASS[v]))
+        if j == 0:
+            _letter_at(ax, "b", 0.035)
+        axes_b.append(ax)
+    _center_xlabel(axes_b, "Time from press (s)")
+    axes_b[-1].legend(loc="upper left", bbox_to_anchor=(1.08, 1.0), title="mean ± 95% CI\nacross sessions",
+                      title_fontsize=5, alignment="left")
+    axes_b[-1].text(1.1, 0.25, "shaded: −1 to +2 s,\nselectivity window", transform=axes_b[-1].transAxes,
+                    ha="left", va="top", fontsize=5, color="grey")
+
+    # c: peak time per session and variable, variables ordered by the median peak
+    gs_c = GridSpec(1, 2, figure=fig, left=0.15, right=0.915, top=0.29, bottom=0.065, wspace=0.95,
+                    width_ratios=[1, 1])
+    ax = fig.add_subplot(gs_c[0, 0])
+    style_b(ax)
+    peaks = np.array([peak_times(c)[task_idx] for c in curves])            # (sessions, 6)
+    med = np.median(peaks, axis=0)
+    rows = np.argsort(med, kind="stable")
+    rng = np.random.default_rng(0)
+    for r, j in enumerate(rows):
+        for d, t in zip(sessions, peaks[:, j]):
+            _session_dot(ax, t + rng.uniform(-0.05, 0.05), r + rng.uniform(-0.25, 0.25), d["monkey"], d["n_units"])
+        ax.plot([med[j]] * 2, [r - 0.35, r + 0.35], color="black", lw=1.2, zorder=3, solid_capstyle="butt")
+    ax.axvline(0, color="grey", lw=0.4, ls=(0, (2, 2)), zorder=0)
+    ax.set_yticks(range(len(rows)), [_VAR_NAME[_TASK_ORDER[j]] for j in rows])
+    for lab, j in zip(ax.get_yticklabels(), rows):
+        lab.set_color(_class_text(_VAR_CLASS[_TASK_ORDER[j]]))
+    ax.set_ylim(len(rows) - 0.5, -0.5)
+    ax.set_xlim(-2.15, 2.15)
+    ax.set_xticks([-2, -1, 0, 1, 2])
+    ax.set_xlabel("Peak time of the mean |standardized SHAP| (s)")
+    ax.set_title(_sessions_title(sessions), loc="left", fontweight="bold", pad=4)
+    ax.legend(handles=_monkey_handles([d["monkey"] for d in sessions], [d["n_units"] for d in sessions])
+              + [Line2D([], [], color="black", lw=1.2, label="median")],
+              loc="upper left", bbox_to_anchor=(1.01, 1.0), handletextpad=0.2)
+    _letter_at(ax, "c", 0.035)
+
+    # d: variable x time map of the mean over sessions
+    ax = fig.add_subplot(gs_c[0, 1])
+    M = np.array([np.mean([c[i] for c in curves], axis=0) for i in task_idx]
+                 + [np.mean([np.abs(_movement_sum(d["selectivity"]["shap_z"])).mean(axis=1) for d in sessions],
+                            axis=0)])
+    ax.imshow(M, cmap=_SEQUENTIAL, vmin=0, vmax=M.max(), aspect="auto", interpolation="nearest",
+              extent=(BIN_TIMES[0] - 0.1, BIN_TIMES[-1] + 0.1, len(M) - 0.5, -0.5))
+    ax.axvline(0, color="black", lw=0.4, ls=(0, (2, 2)))
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    labels = [_VAR_NAME[v] for v in _TASK_ORDER] + [_MOVEMENT_NAME]
+    ax.set_yticks(range(len(M)), labels)
+    for lab, cls in zip(ax.get_yticklabels(), [_VAR_CLASS[v] for v in _TASK_ORDER] + ["movement"]):
+        lab.set_color(_class_text(cls))
+    ax.set_xticks([-2, -1, 0, 1, 2])
+    ax.set_xlabel("Time from press (s)")
+    ax.set_title(f"Mean over {len(sessions)} sessions", loc="left", fontsize=5.5, color="grey", pad=4)
+    _colorbar(ax, "Mean |standardized SHAP|", ticks=[0, np.floor(M.max() * 10) / 10])
+    panel_letter(ax, "d", dx=-0.62)
+    return fig
+
+
+def figure_7(data: dict, group: str, example: str | None = None):
+    """Fig. 7: who encodes what, 183 x 150 mm, panels a-e."""
+    set_paper_style()
+    sessions, ex = _selectivity_sessions(data, group, example)
+    task_idx = [VARIABLES.index(v) for v in _TASK_ORDER]
+    monkeys = [d["monkey"] for d in sessions]
+    n_units = [d["n_units"] for d in sessions]
+    fig = new_figure(183, 150)
+
+    def by_row(sel: dict) -> tuple:
+        """(7, U) significance and effect: the six task variables, then movement (any of its four variables)."""
+        sig = np.asarray(sel["significant"], bool)
+        eff = np.asarray(sel["effect"], float)
+        mov_eff = np.where(sig[_MOVEMENT_IDX], eff[_MOVEMENT_IDX], -np.inf).max(axis=0)
+        mov_eff = np.where(np.isfinite(mov_eff), mov_eff, eff[_MOVEMENT_IDX].max(axis=0))
+        return (np.vstack([sig[task_idx], np.asarray(sel["classes"], bool)[0]]),
+                np.vstack([eff[task_idx], mov_eff]))
+
+    row_class = [_VAR_CLASS[v] for v in _TASK_ORDER] + ["movement"]
+    row_name = [_VAR_NAME[v] for v in _TASK_ORDER] + [_MOVEMENT_NAME]
+    sig_rows = [by_row(d["selectivity"])[0] for d in sessions]
+
+    # a: % selective units per variable, grouped by class; session dots and the pooled line
+    gs1 = GridSpec(1, 2, figure=fig, left=0.155, right=0.985, top=0.92, bottom=0.7, wspace=0.33,
+                   width_ratios=[1, 1.5])
+    ax = fig.add_subplot(gs1[0, 0])
+    style_b(ax)
+    ypos, y, prev = [], 0.0, None
+    headers = []
+    for cls in row_class:
+        if cls != prev:
+            headers.append((cls, y))
+            y += 1.0
+            prev = cls
+        ypos.append(y)
+        y += 1.0
+    rng = np.random.default_rng(0)
+    for r, yr in enumerate(ypos):
+        for s, sig in enumerate(sig_rows):
+            _session_dot(ax, 100 * sig[r].mean(), yr + rng.uniform(-0.25, 0.25), monkeys[s], n_units[s])
+        pooled = 100 * np.concatenate([sig[r] for sig in sig_rows]).mean()
+        ax.plot([pooled] * 2, [yr - 0.38, yr + 0.38], color="black", lw=1.2, zorder=3, solid_capstyle="butt")
+        ax.text(121, yr, f"{pooled:.0f}%", ha="right", va="center", fontsize=5)
+    for cls, yh in headers:
+        ax.text(-0.02, yh + 0.15, _CLASS_NAME[cls], transform=ax.get_yaxis_transform(), ha="right",
+                va="center", fontsize=5.5, fontweight="bold", color=_class_text(cls))
+    ax.set_yticks(ypos, ["Any of x, y, d, motion" if c == "movement" else n for c, n in zip(row_class, row_name)])
+    for lab, cls in zip(ax.get_yticklabels(), row_class):
+        lab.set_color(_class_text(cls))
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_ylim(y - 0.4, -0.6)
+    ax.text(121, headers[0][1], "pooled", ha="right", va="center", fontsize=5, color="grey")
+    ax.set_xlim(-3, 121)
+    ax.set_xticks([0, 50, 100])
+    ax.spines["bottom"].set_bounds(0, 100)
+    ax.set_xlabel("Selective units (%)")
+    pos = ax.get_position()
+    ax.set_title(_sessions_title(sessions), loc="left", fontweight="bold", pad=4, x=(0.045 - pos.x0) / pos.width)
+    ax.legend(handles=_monkey_handles(monkeys, n_units) + [Line2D([], [], color="black", lw=1.2,
+                                                                     label="all units pooled")],
+              loc="upper left", bbox_to_anchor=((0.045 - pos.x0) / pos.width, -0.2), ncol=5, handletextpad=0.2,
+              columnspacing=0.8, fontsize=5)
+    _letter_at(ax, "a", 0.035)
+
+    # b: ranked effect sizes per task variable, a line per session (x = rank as a fraction of the units)
+    sub = GridSpecFromSubplotSpec(2, 3, subplot_spec=gs1[0, 1], hspace=0.55, wspace=0.18)
+    grid = np.linspace(0, 1, 101)
+    axes_b = []
+    for j, (v, i) in enumerate(zip(_TASK_ORDER, task_idx)):
+        ax = fig.add_subplot(sub[j // 3, j % 3], sharey=axes_b[0] if axes_b else None)
+        style_b(ax)
+        ranked = []
+        for d in sessions:
+            e = np.sort(np.asarray(d["selectivity"]["effect"], float)[i])[::-1]
+            frac = np.linspace(0, 1, len(e))
+            ax.plot(frac, e, color=MONKEY[d["monkey"]], lw=0.4, alpha=0.6)
+            ranked.append(np.interp(grid, frac, e))
+        ax.plot(grid, np.mean(ranked, axis=0), color="black", lw=1.2)
+        ax.axhline(_EFFECT_THRESHOLD, color="black", lw=0.5, ls=(0, (2, 2)))
+        ax.set_title(_VAR_NAME[v], fontsize=5.5, pad=2, color=_class_text(_VAR_CLASS[v]))
+        ax.set_xticks([0, 0.5, 1], ["0", "0.5", "1"] if j >= 3 else [])
+        ax.set_xlim(0, 1)
+        if j % 3:
+            plt.setp(ax.get_yticklabels(), visible=False)
+        if j == 0:
+            panel_letter(ax, "b", dx=-0.4)
+        axes_b.append(ax)
+    axes_b[0].set_ylabel("Standardized effect")
+    axes_b[3].set_ylabel("Standardized effect")
+    _center_xlabel(axes_b[3:], "Unit rank (fraction of the session's units)", below_in=0.24)
+    axes_b[2].legend(handles=[Line2D([], [], color=MONKEY[m], lw=0.6, label=f"{m} session")
+                              for m in dict.fromkeys(monkeys)]
+                     + [Line2D([], [], color="black", lw=1.2, label="mean"),
+                        Line2D([], [], color="black", lw=0.5, ls=(0, (2, 2)), label=f"threshold ({_EFFECT_THRESHOLD})")],
+                     loc="upper right", fontsize=4.8, handlelength=1.4, labelspacing=0.2)
+
+    # c: session x variable matrix of % selective; grey: no selective unit in that session
+    gs2 = GridSpec(1, 2, figure=fig, left=0.135, right=0.985, top=0.545, bottom=0.355, wspace=0.5,
+                   width_ratios=[1, 1.25])
+    ax = fig.add_subplot(gs2[0, 0])
+    pct = np.array([100 * sig.mean(axis=1) for sig in sig_rows])            # (sessions, 7)
+    any_sel = np.array([sig.any(axis=1) for sig in sig_rows])
+    panel_matrix(ax, pct, cmap=_SEQUENTIAL, symmetric=False, grey_mask=~any_sel)
+    ax.set_aspect("auto")
+    ax.images[-1].set_clim(0, 100)
+    titles = [_session_title(d["name"]) for d in sessions]
+    titles = [t + (f", block {d['name'].rsplit('block', 1)[-1]}" if titles.count(t) > 1 else "")
+              for t, d in zip(titles, sessions)]                               # two blocks recorded on one day
+    ax.set_yticks(range(len(sessions)), titles, fontsize=5)
+    for lab, m in zip(ax.get_yticklabels(), monkeys):
+        lab.set_color(MONKEY[m])
+    ax.set_xticks(range(len(row_name)), ["Movement" if c == "movement" else n for c, n in zip(row_class, row_name)],
+                  rotation=40, ha="right", rotation_mode="anchor")
+    for lab, cls in zip(ax.get_xticklabels(), row_class):
+        lab.set_color(_class_text(cls))
+    ax.tick_params(length=0)
+    for j in range(len(row_name)):
+        ax.text(j, -0.7, f"{any_sel[:, j].sum()}/{len(sessions)}", ha="center", va="bottom", fontsize=5)
+    ax.text(-0.6, -0.7, "Sessions with a\nselective unit", ha="right", va="bottom", fontsize=5, color="grey",
+            linespacing=1.0)
+    _colorbar(ax, "Selective units (%)", ticks=[0, 50, 100])
+    _letter_at(ax, "c", 0.035)
+
+    # d: overlap of the task classes, pooled over all units (UpSet), and the movement-selective count
+    sub = GridSpecFromSubplotSpec(2, 1, subplot_spec=gs2[0, 1], height_ratios=[2.2, 1], hspace=0.08)
+    ax = fig.add_subplot(sub[0])
+    style_b(ax)
+    classes = np.concatenate([np.asarray(d["selectivity"]["classes"], bool) for d in sessions], axis=1)
+    overlap = class_overlap(classes)
+    n_total = classes.shape[1]
+    combos = list(overlap)
+    x_mov = len(combos) + 0.8
+    for x, key in enumerate(combos):
+        members = [] if key == "none" else key.split("+")
+        colour = CLASS[members[0]] if len(members) == 1 else "#C9C9C9" if key == "none" else "#4D4D4D"
+        ax.bar(x, overlap[key], width=0.65, color=colour, lw=0)
+        ax.text(x, overlap[key], f"{overlap[key]}", ha="center", va="bottom", fontsize=5)
+    ax.bar(x_mov, classes[0].sum(), width=0.65, color=CLASS["movement"], lw=0)
+    ax.text(x_mov, classes[0].sum(), f"{classes[0].sum()}", ha="center", va="bottom", fontsize=5)
+    ax.axvline(len(combos) - 0.1, color="lightgrey", lw=0.5)
+    ax.set_xlim(-0.6, x_mov + 0.6)
+    ax.set_xticks([])
+    ax.spines["bottom"].set_visible(False)
+    ax.set_ylabel("Units")
+    ax.set_title(f"Mixed selective (≥ 2 task classes): {100 * mixed_fraction(classes):.0f}% of {n_total} units",
+                 loc="left", fontsize=5.5, pad=4)
+    panel_letter(ax, "d", dx=-0.16)
+    dots = fig.add_subplot(sub[1], sharex=ax)
+    for x, key in enumerate(combos):
+        members = [] if key == "none" else key.split("+")
+        ys = [2 - k for k, c in enumerate(_TASK_CLASSES) if c in members]
+        if len(ys) > 1:
+            dots.plot([x, x], [min(ys), max(ys)], color="#4D4D4D", lw=0.8, zorder=1)
+        for k, c in enumerate(_TASK_CLASSES):
+            dots.scatter(x, 2 - k, s=9, color=CLASS[c] if c in members else "#E3E3E3", lw=0, zorder=2)
+    dots.text(len(combos) - 1, -0.95, "none", ha="center", va="center", fontsize=5, color="grey")
+    dots.text(x_mov, 1, "Movement\n(x, y, d,\nmotion)", ha="center", va="center", fontsize=5,
+              color=_class_text("movement"), linespacing=1.0)
+    dots.set_yticks([2, 1, 0], [_CLASS_NAME[c] for c in _TASK_CLASSES])
+    for lab, c in zip(dots.get_yticklabels(), _TASK_CLASSES):
+        lab.set_color(_class_text(c))
+    dots.set_ylim(-1.4, 2.5)
+    dots.tick_params(length=0)
+    dots.set_xticks([])
+    for sp in dots.spines.values():
+        sp.set_visible(False)
+
+    # e: example session, variable x unit effect sizes; non-significant cells grey, units sorted by class
+    gs3 = GridSpec(1, 1, figure=fig, left=0.135, right=0.9, top=0.2, bottom=0.05)
+    ax = fig.add_subplot(gs3[0, 0])
+    sig, eff = by_row(ex["selectivity"])
+    cls_flags = np.asarray(ex["selectivity"]["classes"], bool)[[1, 2, 3, 0]]          # task classes, then movement
+    keys = [-np.where(sig, eff, 0).max(axis=0)] + [~f for f in cls_flags[::-1]]
+    order = np.lexsort(keys)
+    panel_matrix(ax, eff[:, order], cmap=_SEQUENTIAL, symmetric=False, grey_mask=~sig[:, order])
+    ax.set_aspect("auto")
+    top = np.percentile(eff[sig], 99) if sig.any() else _EFFECT_THRESHOLD
+    ax.images[-1].set_clim(0, top)
+    ax.set_yticks(range(len(row_name)), row_name, fontsize=5)
+    for lab, cls in zip(ax.get_yticklabels(), row_class):
+        lab.set_color(_class_text(cls))
+    ax.tick_params(length=0)
+    ax.set_xlabel(f"Unit ({sig.shape[1]}), sorted by class selectivity")
+    ax.set_title(f"Example session: {_session_title(ex['name'])}; grey: not selective", loc="left",
+                 fontweight="bold", pad=4)
+    _colorbar(ax, "Standardized\neffect", ticks=[0, _EFFECT_THRESHOLD, round(top)], fmt="{:.0f}")
+    _letter_at(ax, "e", 0.035)
+    return fig

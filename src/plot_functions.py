@@ -5128,3 +5128,608 @@ def session_gallery(d: dict, trials: dict | None):
         cell = GridSpec(1, 1, figure=fig, left=0.075, right=0.915, top=frac(123), bottom=frac(150))[0, 0]
         _panel_shap_maps(fig, cell, d, letter_xy=(0.035, frac(110)), letter="f")
     return fig
+
+
+# ----- paper figures 1 and 2 (synthetic validation) and the synthetic supplementary figures -----
+from matplotlib import patheffects
+
+_SYNTH_SHARED = ("Baseline / Shared", "Conditional / Shared")
+# five models: the mean sets the hue as in Figs 4-5 (Baseline = PSTH grey, Conditional = task-mean blue); the shared
+# covariance darkens it (Conditional / Shared = task mean + shared, near-black); Zero is an open grey circle
+_SYNTH_COLOUR = {"Zero / Identity": "white", "Baseline / Identity": MODEL["baseline"], "Baseline / Shared": "#7A7A7A",
+                 "Conditional / Identity": MODEL["mean"], "Conditional / Shared": MODEL["mean_cov"]}
+_SYNTH_EDGE = {"Zero / Identity": "#7A7A7A"}
+_SYNTH_SHORT = {"Zero / Identity": "Zero / Id.", "Baseline / Identity": "Base. / Id.",
+                "Baseline / Shared": "Base. / Sh.", "Conditional / Identity": "Cond. / Id.",
+                "Conditional / Shared": "Cond. / Sh."}
+_DATASET_CAPTION = ("Constant rate", "PSTH", "Task tuning", "Hidden variable", "Recorded residual covariance",
+                    "Designed block covariance")
+_SYNTH_METRIC_NAME = {"correlation": "Correlation", "r2": "R²", "mse": "MSE"}
+_SYNTH_METRIC_MARKER = {"correlation": "o", "r2": "s", "mse": "^"}
+_SYNTH_EXAMPLE = (9, 11)          # fold and position in its validation set: trial 11 of fold 10, as in the R export
+_COOLWARM_BLANK = mpl.colormaps["coolwarm"].with_extremes(bad="white")
+_WHITE_EDGE = [patheffects.withStroke(linewidth=1.6, foreground="white")]
+
+
+def synthetic_figure_data() -> dict:
+    """Everything Figs 1, 2 and the synthetic supplement draw, from src.paper_synthetic (several minutes: the
+    pairwise improvement tests run 360 FDR-corrected Wilcoxon batches). Nothing is written to disk.
+
+    Keys: steps, models, bin_times; example {fold, trial, z: {step: (N, K)}}; tuning (paper_synthetic.tuning_maps);
+    fold_correlation {step: {model: (10,)}}; pairwise {metric: {step: (M, M) fraction of units improved by the row
+    model over the column model, pooled over folds; NaN diagonal}}; attribution (ensemble); shared_fraction
+    {step: {shared model: (10,)}}; covariance {step 4-6: (truth, learned) (N, N)}; bin_covariance (truth, learned)
+    (K, K) of dataset 6; cov_parameters {step: {shared model: dict}}; training {step: {model: {train, valid}}}
+    (loss per epoch, fold 10)."""
+    import glob as _glob
+
+    from src import paper_synthetic as ps
+    prep = ps.prepare()
+    datasets = ps.generate_all(prep)
+    results = ps.load_results()
+    steps, models = ps.STEPS, ps.MODEL_LABELS
+
+    # the held-out example trial: k-fold split of prepare_kfold_datasets (as paper_synthetic._exact_shap)
+    T = len(prep["task_vars"])
+    fold_sizes = np.full(ps.N_FOLDS, T // ps.N_FOLDS)
+    fold_sizes[: T % ps.N_FOLDS] += 1
+    blocks = np.split(np.random.default_rng(ps.SEED).permutation(T), np.cumsum(fold_sizes)[:-1])
+    fold, position = _SYNTH_EXAMPLE
+    trial = int(blocks[fold][position])
+
+    pairwise = {}
+    for metric in ("correlation", "r2", "mse"):
+        pairwise[metric] = {}
+        for s in steps:
+            P = np.full((len(models), len(models)), np.nan)
+            for i, better in enumerate(models):
+                for j, base in enumerate(models):
+                    if i != j:
+                        P[i, j] = ps.improved_fraction(results, s, base, better, metric)
+            pairwise[metric][s] = P
+
+    training = {}
+    for s in steps:
+        training[s] = {}
+        for m in models:
+            ckdir = (ps.ROOT / "checkpoints" / "synthetic" / s / m.replace(" ", "_").replace("/", "-")
+                     / f"fold_{ps.N_FOLDS - 1}" / "checkpoints")
+            best = sorted(_glob.glob(str(ckdir / "best-*.ckpt")))
+            cbs = torch.load(best[0] if best else ckdir / "last.ckpt", map_location="cpu",
+                             weights_only=False).get("callbacks", {})
+            h = next((v["history"] for k, v in cbs.items() if "History" in k), {})
+            training[s][m] = {"train": np.asarray(h.get("train_loss_epoch", []), float),
+                              "valid": np.asarray(h.get("valid_loss_epoch", []), float)}
+
+    return {
+        "steps": steps, "models": models, "bin_times": np.asarray(prep["bin_times"], float),
+        "example": {"fold": fold, "trial": trial, "z": ps.example_trial(datasets, trial)},
+        "tuning": ps.tuning_maps(prep, datasets),
+        "fold_correlation": {s: {m: ps.fold_metric(results, s, m) for m in models} for s in steps},
+        "pairwise": pairwise,
+        "attribution": ps.attribution_recovery(ensemble=True),
+        "shared_fraction": {s: {m: ps.shared_fraction(s, m) for m in _SYNTH_SHARED} for s in steps},
+        "covariance": {s: ps.covariance_pair(s) for s in ("step4", "step5", "step6")},
+        "bin_covariance": ps.bin_covariance_pair("step6", "Conditional / Shared"),
+        "cov_parameters": {s: {m: ps.cov_parameters(s, m) for m in _SYNTH_SHARED} for s in steps},
+        "training": training,
+    }
+
+
+def _dataset_title(synth: dict, step: str) -> str:
+    return f"Dataset {synth['steps'].index(step) + 1}"
+
+
+def _synth_dot(ax, x, y, model: str, s: float = 5, z: int = 2) -> None:
+    ax.scatter(x, y, s=s, color=_SYNTH_COLOUR[model], edgecolor=_SYNTH_EDGE.get(model, "white"), lw=0.3, zorder=z)
+
+
+def _synth_handles(models) -> list:
+    return [Line2D([], [], ls="", marker="o", ms=3.2, color=_SYNTH_COLOUR[m],
+                   markeredgecolor=_SYNTH_EDGE.get(m, _SYNTH_COLOUR[m]), markeredgewidth=0.5, label=m)
+            for m in models]
+
+
+def _off_diagonal(M) -> np.ndarray:
+    M = np.asarray(M, float)
+    return M[~np.eye(len(M), dtype=bool)]
+
+
+def _image(ax, M, lim: float, extent=None, cmap=_COOLWARM_BLANK, label: str | None = None) -> None:
+    """Matrix on a symmetric scale +-lim, no frame and no ticks."""
+    ax.imshow(M, cmap=cmap, vmin=-lim, vmax=lim, interpolation="nearest", aspect="auto", extent=extent)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    if label is not None:
+        ax.set_label(label)
+
+
+def figure_1(synth: dict):
+    """Fig. 1: the six synthetic datasets and recovery of the mean, 183 x 150 mm, panels a-f."""
+    set_paper_style()
+    steps, models = synth["steps"], synth["models"]
+    t = synth["bin_times"]
+    ext = (t[0] - 0.1, t[-1] + 0.1)
+    fig = new_figure(183, 150)
+
+    # a: schematic; b: one held-out trial of every dataset, z-scored counts, units in generator order
+    gs = GridSpec(1, 7, figure=fig, left=0.035, right=0.925, top=0.905, bottom=0.715, wspace=0.18,
+                  width_ratios=[1.3] + [1] * 6)
+    ax = fig.add_subplot(gs[0, 0])
+    panel_placeholder(ax, "model schematic")
+    _letter_at(ax, "a", 0.03, 0.94)
+    z = synth["example"]["z"]
+    lim = float(np.percentile(np.abs(np.concatenate([np.ravel(z[s]) for s in steps])), 99))
+    axes_b = []
+    for j, s in enumerate(steps):
+        ax = fig.add_subplot(gs[0, 1 + j])
+        N = z[s].shape[0]
+        _image(ax, z[s], lim, extent=(*ext, N + 0.5, 0.5))
+        ax.axvline(0, color="black", lw=0.4, ls=(0, (2, 2)))
+        ax.set_xticks([-2, 0, 2], ["−2", "0", "2"])
+        ax.set_title(f"{_dataset_title(synth, s)}\n{_caption_lines(j)}", fontsize=5.5, pad=3)
+        if j == 0:
+            ax.set_yticks([1, N])
+            ax.set_ylabel("Unit", labelpad=0)
+            _letter_at(ax, "b", ax.get_position().x0 - 0.012, 0.94)
+        axes_b.append(ax)
+    _colorbar(axes_b[-1], "z-scored count", ticks=[-np.floor(lim), 0, np.floor(lim)])
+    _center_xlabel(axes_b, "Time from press (s)", below_in=0.14)
+    fig.text(axes_b[0].get_position().x0, 0.975,
+             f"One held-out trial (validation trial of fold {synth['example']['fold'] + 1}), every unit; "
+             "same trial and units in all six datasets", ha="left", va="top", fontsize=5.5, color="grey")
+
+    # c: tuning maps, recorded vs datasets 3-6, units sorted by their tuning in the recorded data
+    shown = ["real"] + list(steps[2:])
+    gs_c = GridSpec(2, len(shown), figure=fig, left=0.085, right=0.47, top=0.6, bottom=0.375, wspace=0.12,
+                    hspace=0.32)
+    for r, v in enumerate(("tslp", "rew")):
+        tm = synth["tuning"][v]
+        for j, name in enumerate(shown):
+            ax = fig.add_subplot(gs_c[r, j])
+            M = np.asarray(tm["maps"][name])[tm["order"]]
+            _image(ax, M, tm["vmax"], extent=(*ext, len(M) + 0.5, 0.5))
+            ax.axvline(0, color="black", lw=0.4, ls=(0, (2, 2)))
+            sim = "" if name == "real" else f"r = {tm['similarity'][name]:.2f}"
+            head = "Recorded" if name == "real" else _dataset_title(synth, name)
+            ax.set_title(f"{head}\n{sim}" if r == 0 else sim, fontsize=5.5, pad=2)
+            if r == 1:
+                ax.set_xticks([-2, 0, 2], ["−2", "0", "2"] if j == 0 else [])
+            if j == 0:
+                ax.set_ylabel(_VAR_NAME[v].replace("since ", "since\n"), labelpad=2)
+                if r == 0:
+                    _letter_at(ax, "c", 0.03, 0.625)
+            if j == len(shown) - 1:
+                tick = np.floor(tm["vmax"] * 100) / 100
+                _colorbar(ax, "Tuning r", ticks=[-tick, 0, tick], fmt="{:.2f}")
+            if r == 1 and j == 0:
+                first = ax
+        if r == 1:
+            _center_xlabel([first, ax], "Time from press (s)", below_in=0.14)
+    fig.text(0.085, 0.665, "Correlation over trials of each unit's count with the task variable; r: similarity "
+             "to the recorded map", ha="left", va="top", fontsize=5.5, color="grey")
+
+    # d: held-out within-trial correlation per dataset and model, one dot per fold, median bar
+    ax = fig.add_subplot(GridSpec(1, 1, figure=fig, left=0.62, right=0.985, top=0.6, bottom=0.39)[0, 0])
+    style_b(ax)
+    rng = np.random.default_rng(0)
+    off = (np.arange(len(models)) - (len(models) - 1) / 2) * 0.16
+    for i, s in enumerate(steps):
+        for j, m in enumerate(models):
+            vals = np.asarray(synth["fold_correlation"][s][m], float)
+            _synth_dot(ax, i + off[j] + rng.uniform(-0.03, 0.03, len(vals)), vals, m, s=3.5)
+            ax.plot([i + off[j] - 0.07, i + off[j] + 0.07], [np.nanmedian(vals)] * 2, color="black", lw=0.9,
+                    zorder=3, solid_capstyle="butt", path_effects=_WHITE_EDGE)
+    ax.set_xticks(range(len(steps)), [str(i + 1) for i in range(len(steps))])
+    ax.set_xlim(-0.5, len(steps) - 0.5)
+    ax.set_xlabel("Dataset")
+    ax.set_ylabel("Held-out within-trial correlation\n(median over units)")
+    ax.legend(handles=_synth_handles(models) + [Line2D([], [], color="black", lw=0.9, label="median of 10 folds")],
+              loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, columnspacing=0.8, handletextpad=0.1)
+    _letter_at(ax, "d", 0.565, 0.625)
+
+    # e: % of units improved for three contrasts, three metrics
+    contrasts = (("Baseline / Identity", "Conditional / Identity", "Conditional vs\nBaseline mean"),
+                 ("Baseline / Identity", "Baseline / Shared", "Shared vs identity\n(Baseline mean)"),
+                 ("Conditional / Identity", "Conditional / Shared", "Shared vs identity\n(Conditional mean)"))
+    gs_e = GridSpec(1, 3, figure=fig, left=0.085, right=0.43, top=0.245, bottom=0.085, wspace=0.2)
+    axes_e = []
+    for k, (base, better, title) in enumerate(contrasts):
+        ax = fig.add_subplot(gs_e[0, k])
+        style_b(ax)
+        i, j = models.index(better), models.index(base)
+        for dx, metric in zip((-0.2, 0, 0.2), ("correlation", "r2", "mse")):
+            y = [100 * synth["pairwise"][metric][s][i, j] for s in steps]
+            ax.plot(np.arange(len(steps)) + dx, y, ls="", marker=_SYNTH_METRIC_MARKER[metric], ms=2.6,
+                    color=_SYNTH_COLOUR[better], markeredgecolor=_SYNTH_EDGE.get(better, "white"), mew=0.3,
+                    label=_SYNTH_METRIC_NAME[metric])
+        ax.set_ylim(-4, 104)
+        ax.set_yticks([0, 50, 100], None if k == 0 else [])
+        ax.set_xticks(range(len(steps)), [str(i + 1) for i in range(len(steps))])
+        ax.set_title(title, fontsize=5.5, pad=2)
+        axes_e.append(ax)
+    axes_e[0].set_ylabel("Units improved (%, FDR < 0.05,\npooled over folds)")
+    _center_xlabel(axes_e, "Dataset", below_in=0.2)
+    handles = [Line2D([], [], ls="", marker=_SYNTH_METRIC_MARKER[m], ms=2.6, color="grey", label=n)
+               for m, n in _SYNTH_METRIC_NAME.items()]
+    axes_e[-1].legend(handles=handles, loc="upper left", bbox_to_anchor=(1.0, 1.0), handletextpad=0.1)
+    _letter_at(axes_e[0], "e", 0.03, 0.29)
+
+    # f: attribution recovery, dataset 3: exact vs model mean |SHAP| maps and the pooled scatter
+    gs_f = GridSpec(2, 2, figure=fig, left=0.575, right=0.765, top=0.245, bottom=0.085, wspace=0.1, hspace=0.3)
+    att = synth["attribution"]
+    for r, v in enumerate(("tslp", "rew")):
+        maps = [np.asarray(att[v]["exact_map"]).T, np.asarray(att[v]["model_map"]).T]     # (N, K)
+        order = synth["tuning"][v]["order"]
+        vmax = max(float(m.max()) for m in maps)
+        for j, (M, head) in enumerate(zip(maps, ("Exact (generator)", "Model (100 refits)"))):
+            ax = fig.add_subplot(gs_f[r, j])
+            ax.imshow(M[order], cmap=_SEQUENTIAL, vmin=0, vmax=vmax, aspect="auto", interpolation="nearest",
+                      extent=(*ext, len(M) + 0.5, 0.5))
+            ax.axvline(0, color="black", lw=0.4, ls=(0, (2, 2)))
+            ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_visible(False)
+            ax.set_xticks([-2, 0, 2], ["−2", "0", "2"] if r == 1 else [])
+            if r == 0:
+                ax.set_title(head, fontsize=5.5, pad=2)
+            if j == 0:
+                ax.set_ylabel(_VAR_NAME[v].replace("since ", "since\n"), color=_class_text(_VAR_CLASS[v]),
+                              labelpad=2)
+                if r == 0:
+                    _letter_at(ax, "f", 0.535, 0.29)
+                first_f = ax
+            else:
+                step = 10.0 ** np.floor(np.log10(vmax))
+                _colorbar(ax, "Mean |SHAP|", ticks=[0, np.floor(vmax / step) * step], fmt="{:g}")
+                fig.axes[-1].yaxis.label.set_size(5)
+        if r == 1:
+            _center_xlabel([first_f, ax], "Time from press (s)", below_in=0.14)
+    ax = fig.add_subplot(GridSpec(1, 1, figure=fig, left=0.865, right=0.985, top=0.245, bottom=0.085)[0, 0])
+    style_b(ax)
+    rng = np.random.default_rng(0)
+    lo, hi = np.inf, -np.inf
+    for v in ("tslp", "rew"):
+        x, y = np.ravel(att[v]["exact"]), np.ravel(att[v]["model"])
+        pick = rng.choice(len(x), min(len(x), 4000), replace=False)
+        ax.scatter(x[pick], y[pick], s=1, lw=0, alpha=0.35, color=CLASS[_VAR_CLASS[v]], rasterized=True)
+        lo, hi = min(lo, x.min(), y.min()), max(hi, x.max(), y.max())
+    ax.plot([lo, hi], [lo, hi], color="grey", lw=0.5, ls=(0, (2, 2)), zorder=0)
+    ax.set_xlim(lo, hi)
+    ax.set_ylim(lo, hi)
+    ax.set_aspect("equal")
+    ax.locator_params(nbins=4)
+    ax.set_xlabel("Exact SHAP")
+    ax.set_ylabel("Model SHAP", labelpad=1)
+    for k, v in enumerate(("tslp", "rew")):
+        # colours as the row labels of the maps
+        ax.text(0.0, 1.0 - 0.1 * k, f"R² = {att[v]['r2']:.2f}, slope = {att[v]['slope']:.2f}",
+                transform=ax.transAxes, ha="left", va="top", fontsize=4.8, color=_class_text(_VAR_CLASS[v]))
+    fig.text(0.575, 0.29, "Dataset 3, held-out trials of fold 1: mean |SHAP| per unit and bin, and every value",
+             ha="left", va="center", fontsize=5.5, color="grey")
+    return fig
+
+
+_SHARED_FLOOR = 1e-4                # Fig. 2a: shared fractions below this are numerical zeros, drawn on the floor
+
+
+def _caption_lines(j: int) -> str:
+    return _DATASET_CAPTION[j].replace("residual cov", "residual\ncov").replace("block cov", "block\ncov")
+
+
+def figure_2(synth: dict):
+    """Fig. 2: synthetic covariance recovery, 183 x 170 mm, panels a-e."""
+    set_paper_style()
+    steps = synth["steps"]
+    t = synth["bin_times"]
+    fig = new_figure(183, 170)
+
+    # a: learned shared variance per dataset under each mean, paired across folds
+    ax = fig.add_subplot(GridSpec(1, 1, figure=fig, left=0.085, right=0.33, top=0.92, bottom=0.47)[0, 0])
+    style_b(ax)
+    raw = np.array([[synth["shared_fraction"][s][m] for m in _SYNTH_SHARED] for s in steps], float)  # (6, 2, 10)
+    y = np.maximum(raw, _SHARED_FLOOR)
+    rng = np.random.default_rng(0)
+    for i in range(len(steps)):
+        for k in range(y.shape[2]):
+            jit = rng.uniform(-0.04, 0.04)
+            ax.plot([i - 0.17 + jit, i + 0.17 + jit], y[i, :, k], color="grey", lw=0.3, alpha=0.6, zorder=1)
+            for j, m in enumerate(_SYNTH_SHARED):
+                _synth_dot(ax, i + (j - 0.5) * 0.34 + jit, y[i, j, k], m, s=4)
+    ax.set_yscale("log")
+    ax.set_ylim(_SHARED_FLOOR / 1.8, 1.0)
+    ax.set_yticks([1e-4, 1e-3, 1e-2, 1e-1, 1], ["≈ 0", "0.001", "0.01", "0.1", "1"])
+    ax.yaxis.set_minor_formatter(mpl.ticker.NullFormatter())
+    ax.set_xticks(range(len(steps)), [str(i + 1) for i in range(len(steps))])
+    ax.set_xlim(-0.5, len(steps) - 0.5)
+    ax.set_xlabel("Dataset")
+    ax.set_ylabel("Learned shared variance\n(fraction of total, log scale)")
+    tiny = raw[raw < _SHARED_FLOOR]
+    if tiny.size:
+        ax.text(0.02, 0.0, f"≈ 0: below 0.0001 (at most {tiny.max():.0e}, numerical zero)", transform=ax.transAxes,
+                ha="left", va="bottom", fontsize=5, color="grey")
+    i3 = steps.index("step3")
+    ax.annotate("Baseline mean misses\nthe task tuning:\nspurious shared variance", xy=(i3 - 0.2, np.median(y[i3, 0])),
+                xytext=(i3 - 2.5, 0.12), fontsize=5, ha="left", va="center",
+                arrowprops=dict(arrowstyle="-|>", lw=0.5, color="black", mutation_scale=5, shrinkB=2))
+    ax.legend(handles=_synth_handles(_SYNTH_SHARED), loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2,
+              columnspacing=0.8, handletextpad=0.1, title="paired by fold (10 folds)", title_fontsize=5,
+              alignment="left")
+    _letter_at(ax, "a", 0.03, 0.965)
+
+    # b: truth | learned same-bin unit x unit covariance, datasets 4-6; c: every unit pair, learned vs true
+    rows = ("step4", "step5", "step6")
+    gs_b = GridSpec(3, 2, figure=fig, left=0.44, right=0.7, top=0.92, bottom=0.42, wspace=0.08, hspace=0.18)
+    gs_c = GridSpec(3, 1, figure=fig, left=0.82, right=0.985, top=0.92, bottom=0.42, hspace=0.18)
+    for r, s in enumerate(rows):
+        truth, learned = (np.array(m, float) for m in synth["covariance"][s])
+        for j, M in enumerate((truth, learned)):
+            # each matrix on its own symmetric scale (99th percentile of |off-diagonal|): the learned covariance is
+            # several times smaller than the truth (slope in c), and on one scale per row it would be blank
+            lim = float(np.percentile(np.abs(_off_diagonal(M)), 99))
+            ax = fig.add_subplot(gs_b[r, j])
+            M = M / lim
+            np.fill_diagonal(M, np.nan)
+            _image(ax, M, 1.0, label="fig2b")
+            ax.set_aspect("equal")
+            ax.text(0.98, 0.98, f"±{lim:.2g}", transform=ax.transAxes, ha="right", va="top", fontsize=5,
+                    bbox=dict(facecolor="white", edgecolor="none", pad=0.6, alpha=0.8))
+            if r == 0:
+                ax.set_title(("Ground truth\n(injected noise)", "Learned\n(Conditional / Shared)")[j], fontsize=5.5,
+                             pad=3)
+            if j == 0:
+                ax.set_ylabel(f"{_dataset_title(synth, s)}\n{_caption_lines(steps.index(s))}", labelpad=3)
+                if r == 0:
+                    _letter_at(ax, "b", 0.4, 0.965)
+            elif r == 1:
+                _colorbar(ax, "Covariance, scaled to the\n±limit printed in each matrix", ticks=[-1, 0, 1],
+                          fmt="{:g}")
+        if r == 2:
+            ax.text(-0.04, -0.05, "units in generator order; diagonal left blank", transform=ax.transAxes,
+                    ha="center", va="top", fontsize=5, color="grey")
+        ax = fig.add_subplot(gs_c[r, 0])
+        style_b(ax)
+        iu = np.triu_indices(len(truth), 1)
+        x, yv = truth[iu], learned[iu]
+        ax.scatter(x, yv, s=1, lw=0, alpha=0.4, color=MODEL["mean_cov"], rasterized=True)
+        slope, icept = np.polyfit(x, yv, 1)
+        xs = np.array([x.min(), x.max()])
+        ax.plot(xs, icept + slope * xs, color=MODEL["mean"], lw=0.8)
+        ax.axhline(0, color="lightgrey", lw=0.4, zorder=0)
+        ax.axvline(0, color="lightgrey", lw=0.4, zorder=0)
+        ax.locator_params(nbins=3)
+        ax.text(0.03, 0.97, f"r = {np.corrcoef(x, yv)[0, 1]:.2f}\nslope = {slope:.2g}", transform=ax.transAxes,
+                ha="left", va="top", fontsize=5)
+        if r == 1:
+            ax.set_ylabel("Learned covariance")
+        if r == 2:
+            ax.set_xlabel("True covariance")
+        if r == 0:
+            ax.set_title("Every unit pair; line: least squares", fontsize=5, color="grey", pad=3)
+            _letter_at(ax, "c", 0.745, 0.965)
+
+    # d: dataset 6 time structure, bin x bin covariance averaged over units, and its decay with lag
+    gs_d = GridSpec(1, 3, figure=fig, left=0.085, right=0.45, top=0.28, bottom=0.08, wspace=0.6,
+                    width_ratios=[1, 1, 1.1])
+    ext = (t[0] - 0.1, t[-1] + 0.1, t[-1] + 0.1, t[0] - 0.1)
+    profiles = {}
+    for j, (M, head) in enumerate(zip(synth["bin_covariance"], ("Ground truth", "Learned (shared)"))):
+        M = np.asarray(M, float)
+        lim = float(np.abs(M).max())
+        ax = fig.add_subplot(gs_d[0, j])
+        _image(ax, M, lim, extent=ext)
+        ax.set_aspect("equal")
+        ax.set_xticks([-2, 0, 2], ["−2", "0", "2"])
+        ax.set_title(f"{head}\nscale ±{lim:.2f}", fontsize=5.5, pad=2)
+        if j == 0:
+            ax.set_yticks([-2, 0, 2], ["−2", "0", "2"])
+            ax.set_ylabel("Time (s)")
+            _letter_at(ax, "d", 0.03, 0.32)
+            first = ax
+        profiles[head] = np.array([np.diagonal(M, k).mean() for k in range(len(M))]) / np.diagonal(M).mean()
+    _center_xlabel([first, ax], "Time (s)", below_in=0.14)
+    ax = fig.add_subplot(gs_d[0, 2])
+    style_b(ax)
+    lag = np.arange(len(t)) * (t[1] - t[0])
+    ax.plot(lag, profiles["Ground truth"], color="grey", lw=1.0, ls=(0, (2, 1.5)), label="Ground truth")
+    ax.plot(lag, profiles["Learned (shared)"], color=MODEL["mean_cov"], lw=0.9, label="Learned")
+    ax.set_xlim(0, 2)
+    ax.set_ylim(None, 1.05)
+    ax.set_xlabel("Lag (s)")
+    ax.set_ylabel("Covariance / lag 0")
+    ax.legend(loc="upper right")
+    fig.text(0.085, 0.335, "Dataset 6: covariance between time bins, averaged over units", ha="left", va="top",
+             fontsize=5.5, color="grey")
+
+    # e: learned latents of Conditional / Shared, length-scale and loading norm, per dataset
+    gs_e = GridSpec(1, len(steps), figure=fig, left=0.56, right=0.985, top=0.28, bottom=0.08, wspace=0.12)
+    axes_e = []
+    bin_width = t[1] - t[0]
+    top = max(np.max(synth["cov_parameters"][s]["Conditional / Shared"]["loading_norm"]) for s in steps)
+    for i, s in enumerate(steps):
+        ax = fig.add_subplot(gs_e[0, i], sharey=axes_e[0] if axes_e else None)
+        style_b(ax)
+        p = synth["cov_parameters"][s]["Conditional / Shared"]
+        ax.scatter(np.asarray(p["length_scales"]) * bin_width, p["loading_norm"], s=5, lw=0.3, edgecolor="white",
+                   color=MODEL["mean_cov"], zorder=2)
+        ax.set_xscale("log")
+        ax.set_xlim(0.03, 5)
+        ax.set_xticks([0.1, 1], ["0.1", "1"])
+        ax.xaxis.set_minor_locator(mpl.ticker.NullLocator())
+        ax.set_ylim(-0.04 * top, 1.08 * top)
+        ax.set_title(_dataset_title(synth, s), fontsize=5.5, pad=2)
+        if i:
+            ax.tick_params(labelleft=False)
+        axes_e.append(ax)
+    axes_e[0].set_ylabel("Loading norm")
+    _center_xlabel(axes_e, "Latent length-scale (s)", below_in=0.17)
+    fig.text(axes_e[0].get_position().x0, 0.335,
+             "Learned latents (Conditional / Shared, fold 10); unused latents sit at 0",
+             ha="left", va="top", fontsize=5.5, color="grey")
+    _letter_at(axes_e[0], "e", 0.51, 0.32)
+    return fig
+
+
+def _supp_performance(synth: dict):
+    """Supplementary: correlation per fold for the five models, and the pairwise improvement matrices."""
+    steps, models = synth["steps"], synth["models"]
+    fig = new_figure(183, 160)
+    gs = GridSpec(1, len(steps), figure=fig, left=0.11, right=0.9, top=0.91, bottom=0.75, wspace=0.15)
+    rng = np.random.default_rng(0)
+    first = None
+    for i, s in enumerate(steps):
+        ax = fig.add_subplot(gs[0, i], sharey=first)
+        first = first or ax
+        style_b(ax)
+        for j, m in enumerate(models):
+            v = np.asarray(synth["fold_correlation"][s][m], float)
+            _synth_dot(ax, j + rng.uniform(-0.12, 0.12, len(v)), v, m, s=4)
+            ax.plot([j - 0.3, j + 0.3], [np.nanmedian(v)] * 2, color="black", lw=0.9, zorder=3,
+                    path_effects=_WHITE_EDGE)
+        ax.set_xticks(range(len(models)), [])
+        ax.set_xlim(-0.6, len(models) - 0.4)
+        ax.set_title(f"{_dataset_title(synth, s)}\n{_caption_lines(i)}", fontsize=5.5, pad=2)
+        if i:
+            ax.tick_params(labelleft=False)
+        else:
+            ax.set_ylabel("Held-out within-trial\ncorrelation (median\nover units, per fold)")
+            _letter_at(ax, "a", 0.03, 0.965)
+            ax.legend(handles=_synth_handles(models), loc="upper left", handletextpad=0.1, fontsize=5)
+
+    gs = GridSpec(3, len(steps), figure=fig, left=0.11, right=0.9, top=0.64, bottom=0.08, wspace=0.12, hspace=0.08)
+    short = [_SYNTH_SHORT[m] for m in models]
+    for r, metric in enumerate(("correlation", "r2", "mse")):
+        for i, s in enumerate(steps):
+            ax = fig.add_subplot(gs[r, i])
+            P = 100 * np.asarray(synth["pairwise"][metric][s], float)
+            ax.imshow(P, cmap=mpl.colormaps[_SEQUENTIAL].with_extremes(bad="#D9D9D9"), vmin=0, vmax=100,
+                      interpolation="nearest")
+            for (a, b), v in np.ndenumerate(P):
+                if np.isfinite(v):
+                    ax.text(b, a, f"{v:.0f}", ha="center", va="center", fontsize=4,
+                            color="white" if v > 60 else "black")
+            ax.set_xticks(range(len(models)), short if r == 2 else [], rotation=90)
+            ax.set_yticks(range(len(models)), short if i == 0 else [])
+            ax.tick_params(length=0)
+            for sp in ax.spines.values():
+                sp.set_visible(False)
+            if r == 0:
+                ax.set_title(_dataset_title(synth, s), fontsize=5.5, pad=2)
+            if i == len(steps) - 1:
+                ax.text(1.06, 0.5, _SYNTH_METRIC_NAME[metric], transform=ax.transAxes, rotation=270, ha="left",
+                        va="center", fontweight="bold")
+            if r == 0 and i == 0:
+                _letter_at(ax, "b", 0.03, 0.675)
+    fig.text(0.11, 0.68, "Units improved by the row model over the column model (%, paired Wilcoxon over "
+             "trials, FDR < 0.05 within fold, pooled over 10 folds)", ha="left", va="top", fontsize=5.5,
+             color="grey")
+    return fig
+
+
+def _zero_marker(model: str) -> dict:
+    """Zero / Identity has a one-epoch history: an open circle, so the single point shows."""
+    return dict(marker="o", ms=2.5, mfc="white") if model == "Zero / Identity" else {}
+
+
+def _supp_training(synth: dict):
+    """Supplementary: training curves of the five models (fold 10)."""
+    steps, models = synth["steps"], synth["models"]
+    fig = new_figure(183, 100)
+    gs = GridSpec(2, 3, figure=fig, left=0.08, right=0.8, top=0.9, bottom=0.11, wspace=0.3, hspace=0.45)
+    for i, s in enumerate(steps):
+        ax = fig.add_subplot(gs[i // 3, i % 3])
+        style_b(ax)
+        for m in models:
+            h = synth["training"][s][m]
+            c = _SYNTH_EDGE.get(m, _SYNTH_COLOUR[m])
+            mark = _zero_marker(m)
+            ax.plot(np.arange(1, len(h["valid"]) + 1), h["valid"], color=c, lw=0.9, **mark)
+            ax.plot(np.arange(1, len(h["train"]) + 1), h["train"], color=c, lw=0.5, alpha=0.5, **mark)
+        ax.set_title(f"{_dataset_title(synth, s)}: {_DATASET_CAPTION[i]}", fontsize=5.5, pad=2)
+        ax.locator_params(axis="y", nbins=4)
+        if i % 3 == 0:
+            ax.set_ylabel("Loss")
+        if i >= 3:
+            ax.set_xlabel("Epoch")
+    handles = [Line2D([], [], color=_SYNTH_EDGE.get(m, _SYNTH_COLOUR[m]), lw=0.9, label=m, **_zero_marker(m))
+               for m in models]
+    handles += [Line2D([], [], color="black", lw=0.9, label="validation"),
+                Line2D([], [], color="black", lw=0.5, alpha=0.5, label="training")]
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.82, 0.9))
+    fig.text(0.08, 0.975, "Loss per epoch, fold 10 (the checkpoint the analysis restores)", ha="left", va="top",
+             fontsize=5.5, color="grey")
+    return fig
+
+
+def _supp_cov_parameters(synth: dict):
+    """Supplementary: learned covariance parameters of both shared models (fold 10): latents and the independent
+    noise variance per unit and bin."""
+    steps = synth["steps"]
+    t = synth["bin_times"]
+    bin_width = t[1] - t[0]
+    fig = new_figure(183, 150)
+    gs = GridSpec(1, len(steps), figure=fig, left=0.1, right=0.9, top=0.92, bottom=0.73, wspace=0.15)
+    top = max(np.max(synth["cov_parameters"][s][m]["loading_norm"]) for s in steps for m in _SYNTH_SHARED)
+    axes = []
+    for i, s in enumerate(steps):
+        ax = fig.add_subplot(gs[0, i], sharey=axes[0] if axes else None)
+        axes.append(ax)
+        style_b(ax)
+        for m in _SYNTH_SHARED:
+            p = synth["cov_parameters"][s][m]
+            _synth_dot(ax, np.asarray(p["length_scales"]) * bin_width, p["loading_norm"], m, s=5)
+        ax.set_xscale("log")
+        ax.set_xlim(0.03, 5)
+        ax.set_xticks([0.1, 1], ["0.1", "1"])
+        ax.xaxis.set_minor_locator(mpl.ticker.NullLocator())
+        ax.set_ylim(-0.04 * top, 1.08 * top)
+        ax.set_title(f"{_dataset_title(synth, s)}\n{_caption_lines(i)}", fontsize=5.5, pad=2)
+        if i:
+            ax.tick_params(labelleft=False)
+        else:
+            ax.set_ylabel("Loading norm")
+            _letter_at(ax, "a", 0.03, 0.965)
+            ax.legend(handles=_synth_handles(_SYNTH_SHARED), loc="upper right", handletextpad=0.1, fontsize=5)
+    _center_xlabel(axes, "Latent length-scale (s)", below_in=0.17)
+
+    noise = {(s, m): np.asarray(synth["cov_parameters"][s][m]["noise"], float).T for s in steps for m in _SYNTH_SHARED}
+    vals = np.concatenate([v.ravel() for v in noise.values()])
+    norm = mpl.colors.LogNorm(vmin=max(vals[vals > 0].min(), 1e-8), vmax=vals.max())
+    gs = GridSpec(2, len(steps), figure=fig, left=0.1, right=0.9, top=0.56, bottom=0.08, wspace=0.15, hspace=0.15)
+    row = []
+    for r, m in enumerate(_SYNTH_SHARED):
+        for i, s in enumerate(steps):
+            ax = fig.add_subplot(gs[r, i])
+            if r == 1:
+                row.append(ax)
+            M = noise[(s, m)]
+            ax.imshow(M, cmap=_SEQUENTIAL, norm=norm, aspect="auto", interpolation="nearest",
+                      extent=(t[0] - 0.1, t[-1] + 0.1, len(M) + 0.5, 0.5))
+            for sp in ax.spines.values():
+                sp.set_visible(False)
+            ax.set_xticks([-2, 0, 2], ["−2", "0", "2"] if r == 1 else [])
+            ax.set_yticks([])
+            if r == 0:
+                ax.set_title(_dataset_title(synth, s), fontsize=5.5, pad=2)
+            if i == 0:
+                ax.set_ylabel(f"{m}\nunit", labelpad=2)
+                if r == 0:
+                    _letter_at(ax, "b", 0.03, 0.6)
+            if i == len(steps) - 1:
+                _colorbar(ax, "Noise variance", ticks=None)
+    _center_xlabel(row, "Time from press (s)", below_in=0.14)
+    fig.text(0.1, 0.62, "Independent noise variance per unit and bin (log colour scale, shared by all maps)",
+             ha="left", va="top", fontsize=5.5, color="grey")
+    fig.text(0.1, 0.975, "Learned latents of the shared covariance, fold 10", ha="left", va="top", fontsize=5.5,
+             color="grey")
+    return fig
+
+
+def supplementary_synthetic(synth: dict) -> list:
+    """Synthetic supplement: model performance and pairwise tests, training curves, covariance parameters.
+    The notebook's plot_statistics_heatmap, plot_training_history and plot_prediction take no axes (they save their
+    own files), so these panels are redrawn here in the paper style."""
+    set_paper_style()
+    return [_supp_performance(synth), _supp_training(synth), _supp_cov_parameters(synth)]

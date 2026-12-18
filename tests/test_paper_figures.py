@@ -158,3 +158,92 @@ def test_session_gallery_without_selectivity(fake_sessions):
     assert len(fewer.axes) < len(full.axes)
     d["shared"] = None
     assert session_gallery(d, None) is not None
+
+
+SYNTH_STEPS = tuple(f"step{i}" for i in range(1, 7))
+SYNTH_MODELS = ("Zero / Identity", "Baseline / Identity", "Baseline / Shared", "Conditional / Identity",
+                "Conditional / Shared")
+SYNTH_SHARED = ("Baseline / Shared", "Conditional / Shared")
+
+
+def fake_synth(n_units=12, n_bins=21, n_trials=6, n_latents=4, seed=0):
+    """Small `synth` dict with the schema of plot_functions.synthetic_figure_data, random values."""
+    rng = np.random.default_rng(seed)
+    N, K, M = n_units, n_bins, len(SYNTH_MODELS)
+    pairwise = {}
+    for metric in ("correlation", "r2", "mse"):
+        pairwise[metric] = {}
+        for s in SYNTH_STEPS:
+            P = rng.random((M, M))
+            np.fill_diagonal(P, np.nan)
+            pairwise[metric][s] = P
+    tuning = {v: {"maps": {k: rng.uniform(-0.3, 0.3, (N, K)) for k in ("real",) + SYNTH_STEPS},
+                  "order": rng.permutation(N), "vmax": 0.3,
+                  "similarity": {"real": np.nan, **{s: float(rng.random()) for s in SYNTH_STEPS}}}
+              for v in ("tslp", "rew")}
+    attribution = {}
+    for v in ("tslp", "rew"):
+        exact = rng.normal(size=(n_trials, K, N))
+        model = 0.8 * exact + 0.2 * rng.normal(size=exact.shape)
+        attribution[v] = {"exact": exact, "model": model, "exact_map": np.abs(exact).mean(0),
+                          "model_map": np.abs(model).mean(0), "r2": 0.77, "slope": 0.8, "pattern_r": 0.9}
+    cov = {}
+    for s in ("step4", "step5", "step6"):
+        A = rng.normal(size=(N, N))
+        cov[s] = (A @ A.T / N, 0.1 * A @ A.T / N + np.eye(N))
+    params = {s: {m: {"length_scales": rng.uniform(0.5, 10, n_latents), "loadings": rng.normal(size=(n_latents, K * N)),
+                      "loading_norm": np.r_[0.0, rng.uniform(0.5, 3, n_latents - 1)],
+                      "noise": rng.uniform(0, 1, (K, N))} for m in SYNTH_SHARED} for s in SYNTH_STEPS}
+    return {
+        "steps": SYNTH_STEPS, "models": SYNTH_MODELS, "bin_times": np.linspace(-2, 2, K),
+        "example": {"fold": 9, "trial": 3, "z": {s: rng.normal(size=(N, K)) for s in SYNTH_STEPS}},
+        "tuning": tuning,
+        "fold_correlation": {s: {m: rng.uniform(0, 0.5, 10) for m in SYNTH_MODELS} for s in SYNTH_STEPS},
+        "pairwise": pairwise,
+        "attribution": attribution,
+        "shared_fraction": {s: {"Baseline / Shared": rng.uniform(0.01, 0.5, 10),
+                                "Conditional / Shared": np.full(10, 4e-15) if s in SYNTH_STEPS[:3]
+                                else rng.uniform(0.01, 0.5, 10)} for s in SYNTH_STEPS},
+        "covariance": cov,
+        "bin_covariance": (np.eye(K) + 0.5, 0.05 * np.eye(K) + 0.01),
+        "cov_parameters": params,
+        "training": {s: {m: {"train": np.linspace(2, 1, 15), "valid": np.linspace(2.1, 1.2, 15)}
+                         for m in SYNTH_MODELS} for s in SYNTH_STEPS},
+    }
+
+
+def test_figure_1_layout():
+    from src.plot_functions import figure_1
+    fig = figure_1(fake_synth())
+    assert abs(fig.get_figwidth() * 25.4 - 183) < .5
+    assert fig.get_figheight() * 25.4 <= 247
+    assert letters_of(fig) == list("abcdef")
+    texts = all_text(fig)
+    assert any("model schematic" in t for t in texts)
+    for caption in ("Constant rate", "PSTH", "Task tuning", "Hidden variable", "Recorded residual covariance",
+                    "Designed block covariance"):
+        assert any(caption in a.get_title().replace("\n", " ") for a in fig.axes), caption   # long ones wrap
+    assert any("correlation" in a.get_ylabel().lower() for a in fig.axes)         # d: headline metric
+    assert any("R² = 0.77" in t for t in texts)                                     # f: printed recovery
+
+
+def test_figure_2_layout():
+    from src.plot_functions import figure_2
+    fig = figure_2(fake_synth())
+    assert abs(fig.get_figwidth() * 25.4 - 183) < .5
+    assert fig.get_figheight() * 25.4 <= 247
+    assert letters_of(fig) == list("abcde")
+    b = [a for a in fig.axes if a.get_label() == "fig2b"]
+    assert len(b) == 6 and all(len(a.images) == 1 for a in b)
+    for row in (b[0:2], b[2:4], b[4:6]):                                            # one symmetric scale per row
+        lims = [a.images[0].get_clim() for a in row]
+        assert all(np.isclose(lo, -hi) for lo, hi in lims)
+
+
+def test_supplementary_synthetic():
+    from src.plot_functions import supplementary_synthetic
+    figs = supplementary_synthetic(fake_synth())
+    assert len(figs) >= 3
+    for fig in figs:
+        assert abs(fig.get_figwidth() * 25.4 - 183) < .5
+        assert fig.get_figheight() * 25.4 <= 247

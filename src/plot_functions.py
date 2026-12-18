@@ -5131,6 +5131,8 @@ def session_gallery(d: dict, trials: dict | None):
 
 
 # ----- paper figures 1 and 2 (synthetic validation) and the synthetic supplementary figures -----
+import warnings
+
 from matplotlib import patheffects
 
 _SYNTH_SHARED = ("Baseline / Shared", "Conditional / Shared")
@@ -5145,21 +5147,59 @@ _SYNTH_SHORT = {"Zero / Identity": "Zero / Id.", "Baseline / Identity": "Base. /
 _DATASET_CAPTION = ("Constant rate", "PSTH", "Task tuning", "Hidden variable", "Recorded residual covariance",
                     "Designed block covariance")
 _SYNTH_METRIC_NAME = {"correlation": "Correlation", "r2": "R²", "mse": "MSE"}
-_SYNTH_EXAMPLE = (9, 11)          # fold and position in its validation set: trial 11 of fold 10, as in the R export
+_SYNTH_EXAMPLE_TRIAL = 0          # Fig. 1b trial, as RASTER_TRIAL in R/fig1_datasets.R
+_PAIRWISE_THRESHOLD = {"pearson": 0.015, "pearson_pooled": 0.015, "r2": 0.01, "mse": 0.01}  # plot_statistics_heatmap
 _COOLWARM_BLANK = mpl.colormaps["coolwarm"].with_extremes(bad="white")
 _WHITE_EDGE = [patheffects.withStroke(linewidth=1.6, foreground="white")]
 
 
+def _fold_pairwise_tests(values: dict, models, metric: str) -> dict:
+    """Every model pair compared on the 10 fold means, as plot_statistics_heatmap: a difference below the metric's
+    threshold is "no difference" (not tested); otherwise a two-sided Wilcoxon over folds, BH-FDR over the tested
+    pairs. Returns "advantage" (M, M) of the row model (positive = row better), "nd" (M, M) and "p_adj" (M, M)."""
+    n = len(models)
+    delta, p_raw = np.zeros((n, n)), np.full((n, n), np.nan)
+    nd = np.zeros((n, n), bool)
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                continue
+            a, b = np.asarray(values[models[i]], float), np.asarray(values[models[j]], float)
+            ok = np.isfinite(a) & np.isfinite(b)
+            a, b = a[ok], b[ok]
+            if len(a) < 5:
+                continue
+            if abs(a.mean() - b.mean()) < _PAIRWISE_THRESHOLD[metric]:
+                nd[i, j] = True
+                continue
+            delta[i, j] = a.mean() - b.mean()
+            if i > j:
+                try:
+                    p_raw[i, j] = 1.0 if np.all(a == b) else stats.wilcoxon(a, b, alternative="two-sided")[1]
+                except ValueError:
+                    pass
+    lower = np.tril(np.ones((n, n), bool), k=-1)
+    vec = p_raw[lower]
+    ok = np.isfinite(vec)
+    if ok.any():
+        vec[ok] = multipletests(vec[ok], alpha=0.05, method="fdr_bh")[1]
+    p_adj = np.full((n, n), np.nan)
+    p_adj[lower] = vec
+    p_adj = np.where(lower, p_adj, p_adj.T)
+    return {"advantage": (-1 if metric == "mse" else 1) * delta, "nd": nd, "p_adj": p_adj}
+
+
 def synthetic_figure_data() -> dict:
-    """Everything Figs 1, 2 and the synthetic supplement draw, from src.paper_synthetic (several minutes: the
-    pairwise improvement tests run 360 FDR-corrected Wilcoxon batches). Nothing is written to disk.
+    """Everything Figs 1, 2 and the synthetic supplement draw, from src.paper_synthetic and the notebook's metric
+    caches (a few minutes). Nothing is written to disk.
 
     Keys: steps, models, bin_times; example {fold, trial, z: {step: (N, K)}}; tuning (paper_synthetic.tuning_maps);
-    fold_correlation {step: {model: (10,)}}; pairwise {metric: {step: (M, M) fraction of units improved by the row
-    model over the column model, pooled over folds; NaN diagonal}}; attribution (ensemble); shared_fraction
-    {step: {shared model: (10,)}}; covariance {step 4-6: (truth, learned) (N, N)}; bin_covariance (truth, learned)
-    (K, K) of dataset 6; cov_parameters {step: {shared model: dict}}; training {step: {model: {train, valid}}}
-    (loss per epoch, fold 10)."""
+    fold_correlation {step: {model: (10,)}}; improved {metric: {step: (M, M) fraction of units improved by the row
+    model over the column model, validation trials of all folds pooled; NaN diagonal}}; fold_means {metric: {step:
+    {model: (10,)}}} for pearson, pearson_pooled, r2, mse; pairwise_tests {metric: {step: _fold_pairwise_tests}};
+    attribution (ensemble); shared_fraction {step: {shared model: (10,)}}; covariance {step 4-6: (truth, learned)
+    (N, N)}; bin_covariance (truth, learned) (K, K) of dataset 6; cov_parameters {step: {shared model: dict}};
+    training {step: {model: {train, valid}}} (loss per epoch, fold 10)."""
     import glob as _glob
 
     from src import paper_synthetic as ps
@@ -5173,19 +5213,39 @@ def synthetic_figure_data() -> dict:
     fold_sizes = np.full(ps.N_FOLDS, T // ps.N_FOLDS)
     fold_sizes[: T % ps.N_FOLDS] += 1
     blocks = np.split(np.random.default_rng(ps.SEED).permutation(T), np.cumsum(fold_sizes)[:-1])
-    fold, position = _SYNTH_EXAMPLE
-    trial = int(blocks[fold][position])
+    trial = _SYNTH_EXAMPLE_TRIAL
+    fold = next(k for k, b in enumerate(blocks) if trial in b)          # the fold that holds the trial out
 
-    pairwise = {}
-    for metric in ("correlation", "r2", "mse"):
-        pairwise[metric] = {}
+    # % of units improved, as plot_model_metric_improvement in the notebook (and R/export_stats.py): per unit, the
+    # validation trials of all 10 folds pooled, paired Wilcoxon, BH-FDR over units, significant and better
+    from src.paper_data import improved_units
+    keys = {"correlation": "corr", "r2": "r2", "mse": "mse"}
+    pooled_trials = {s: {m: {k: np.concatenate([np.asarray(f[key], float) for f in results[s][m]], axis=1)
+                             for k, key in keys.items()} for m in models} for s in steps}
+    improved = {}
+    for metric in keys:
+        improved[metric] = {}
         for s in steps:
             P = np.full((len(models), len(models)), np.nan)
             for i, better in enumerate(models):
                 for j, base in enumerate(models):
                     if i != j:
-                        P[i, j] = ps.improved_fraction(results, s, base, better, metric)
-            pairwise[metric][s] = P
+                        P[i, j] = improved_units(pooled_trials[s][base][metric], pooled_trials[s][better][metric],
+                                                 metric == "mse").mean()
+            improved[metric][s] = P
+
+    # fold means and pairwise tests on them, as notebook cells 104-105 (plot_statistics_heatmap)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN folds (Zero / Identity correlation)
+        fold_means = {metric: {s: {m: np.array([np.nanmean(np.asarray(f[key], float)) for f in results[s][m]])
+                                   for m in models} for s in steps}
+                      for metric, key in (("pearson", "corr"), ("r2", "r2"), ("mse", "mse"))}
+    pooled_r = (pd.read_csv(ps.ROOT / "metrics_csv" / "synthetic" / "pearson_across_trials_others.csv")
+                .groupby(["step", "model_label", "fold"])["pearson_pooled"].mean())
+    fold_means["pearson_pooled"] = {s: {m: pooled_r.loc[(s, m)].sort_index().to_numpy() for m in models}
+                                    for s in steps}
+    pairwise_tests = {metric: {s: _fold_pairwise_tests(fold_means[metric][s], models, metric) for s in steps}
+                      for metric in fold_means}
 
     training = {}
     for s in steps:
@@ -5205,7 +5265,7 @@ def synthetic_figure_data() -> dict:
         "example": {"fold": fold, "trial": trial, "z": ps.example_trial(datasets, trial)},
         "tuning": ps.tuning_maps(prep, datasets),
         "fold_correlation": {s: {m: ps.fold_metric(results, s, m) for m in models} for s in steps},
-        "pairwise": pairwise,
+        "improved": improved, "fold_means": fold_means, "pairwise_tests": pairwise_tests,
         "attribution": ps.attribution_recovery(ensemble=True),
         "shared_fraction": {s: {m: ps.shared_fraction(s, m) for m in _SYNTH_SHARED} for s in steps},
         "covariance": {s: ps.covariance_pair(s) for s in ("step4", "step5", "step6")},
@@ -5290,8 +5350,8 @@ def figure_1(synth: dict):
     _colorbar(axes_b[-1], "Activity above the\nunit's mean (z)", ticks=[0, 1, 2, 3])
     _center_xlabel(axes_b, "Time from press (s)", below_in=0.14)
     fig.text(axes_b[0].get_position().x0, y(3),
-             f"One held-out trial (validation trial of fold {synth['example']['fold'] + 1}), every unit; "
-             "same trial and units in all six datasets", ha="left", va="top", fontsize=5.5, color="grey")
+             f"One trial (trial {synth['example']['trial'] + 1}, held out in fold {synth['example']['fold'] + 1}), "
+             "every unit; same trial and units in all six datasets", ha="left", va="top", fontsize=5.5, color="grey")
 
     # c: tuning maps (as plot_task_tuning_maps): recorded vs datasets 3-6, one group per variable, units sorted by
     # their mean tuning in the recorded data with the most negative at the bottom
@@ -5354,7 +5414,7 @@ def figure_1(synth: dict):
                  ("Baseline / Identity", "Baseline / Shared", "Shared vs identity\n(Baseline mean)"),
                  ("Conditional / Identity", "Conditional / Shared", "Shared vs identity\n(Conditional mean)"))
     metrics = ("correlation", "r2", "mse")
-    P = np.array([[100 * synth["pairwise"][m][s][models.index(better), models.index(base)] for s in steps]
+    P = np.array([[100 * synth["improved"][m][s][models.index(better), models.index(base)] for s in steps]
                   for base, better, _ in contrasts for m in metrics])                  # (9, datasets)
     ax = fig.add_subplot(GridSpec(1, 1, figure=fig, left=0.2, right=0.42, top=y(183), bottom=y(222))[0, 0])
     ax.imshow(P, cmap=_SEQUENTIAL, vmin=0, vmax=100, aspect="auto", interpolation="nearest")
@@ -5372,22 +5432,23 @@ def figure_1(synth: dict):
         colour = "black" if better == "Baseline / Shared" else _SYNTH_COLOUR[better]
         ax.text(-0.27, 3 * k + 1, label, transform=mpl.transforms.blended_transform_factory(ax.transAxes, ax.transData),
                 ha="right", va="center", fontsize=5.5, color=tuple(0.8 * np.array(mpl.colors.to_rgb(colour))))
-    _colorbar(ax, "Units improved (%,\nFDR < 0.05, pooled\nover 10 folds)", ticks=[0, 50, 100])
+    _colorbar(ax, "Units improved (%,\nFDR < 0.05; trials\nof all folds pooled)", ticks=[0, 50, 100])
     _letter_at(ax, "e", 0.03, y(176))
 
     # f: attribution recovery, dataset 3: exact vs model mean |SHAP| maps and every SHAP value, one row per variable
     gs_f = GridSpec(2, 2, figure=fig, left=0.565, right=0.79, top=y(183), bottom=y(222), wspace=0.15, hspace=0.45)
     gs_fs = GridSpec(2, 1, figure=fig, left=0.885, right=0.985, top=y(183), bottom=y(222), hspace=0.45)
     att = synth["attribution"]
-    rng = np.random.default_rng(0)
     for r, v in enumerate(("tslp", "rew")):
         colour = CLASS[_VAR_CLASS[v]]
-        maps = [np.asarray(att[v]["exact_map"]).T, np.asarray(att[v]["model_map"]).T]     # (N, K)
-        order = synth["tuning"][v]["order"][::-1]
-        vmax = max(float(m.max()) for m in maps)
-        for j, (M, head) in enumerate(zip(maps, ("Exact (generator)", "Model (100 refits)"))):
+        # as the earlier version of this figure: units sorted by the true effect (largest on top), both maps
+        # scaled to the generator's maximum, pattern r printed on the model map
+        exact, model = np.asarray(att[v]["exact_map"]).T, np.asarray(att[v]["model_map"]).T     # (N, K)
+        order = np.argsort(exact.mean(axis=1))[::-1]
+        vmax = float(exact.max())
+        for j, (M, head) in enumerate(zip((exact, model), ("Exact (generator)", "Model (100 refits)"))):
             ax = fig.add_subplot(gs_f[r, j])
-            ax.imshow(M[order], cmap=_SEQUENTIAL, vmin=0, vmax=vmax, aspect="auto", interpolation="nearest",
+            ax.imshow(M[order] / vmax, cmap=_SEQUENTIAL, vmin=0, vmax=1, aspect="auto", interpolation="nearest",
                       extent=(*ext, len(M) + 0.5, 0.5))
             _map_axes(ax, r == 1)
             if r == 0:
@@ -5397,19 +5458,21 @@ def figure_1(synth: dict):
                               labelpad=2)
                 first = ax
             else:
-                step = 10.0 ** np.floor(np.log10(vmax))
-                _colorbar(ax, "Mean |SHAP|", ticks=[0, np.floor(vmax / step) * step], fmt="{:g}")
+                ax.text(0.03, 0.03, f"pattern r = {att[v]['pattern_r']:.2f}", transform=ax.transAxes, ha="left",
+                        va="bottom", fontsize=4.8, bbox=dict(facecolor="white", edgecolor="none", pad=0.5, alpha=0.8))
+                _colorbar(ax, "Mean |SHAP|\n÷ exact max", ticks=[0, 0.5, 1], fmt="{:g}")
                 fig.axes[-1].yaxis.label.set_size(5)
         if r == 0:
             _letter_at(first, "f", 0.535, y(176))
         else:
             _center_xlabel([first, ax], "Time from press (s)", below_in=0.14)
+        # every value as a 2-D histogram (log counts), as the earlier version: no overplotting
         ax = fig.add_subplot(gs_fs[r, 0])
         style_b(ax)
         x, yv = np.ravel(att[v]["exact"]), np.ravel(att[v]["model"])
-        pick = rng.choice(len(x), min(len(x), 3000), replace=False)
-        ax.scatter(x[pick], yv[pick], s=1.5, lw=0, alpha=0.6, color=colour, rasterized=True)
         lo, hi = min(x.min(), yv.min()), max(x.max(), yv.max())
+        ax.hist2d(x, yv, bins=60, range=[[lo, hi], [lo, hi]], norm=mpl.colors.LogNorm(), rasterized=True,
+                  cmap=LinearSegmentedColormap.from_list(v, [mix(colour, 0.15), colour, "black"]))
         ax.plot([lo, hi], [lo, hi], color="grey", lw=0.5, ls=(0, (2, 2)), zorder=3)
         ax.set_xlim(lo, hi)
         ax.set_ylim(lo, hi)
@@ -5586,58 +5649,97 @@ def figure_2(synth: dict):
     return fig
 
 
-def _supp_performance(synth: dict):
-    """Supplementary: correlation per fold for the five models, and the pairwise improvement matrices."""
+def _panel_fold_dots(fig, gs, synth: dict, values: dict, ylabel: str, letter: str, letter_y: float,
+                     legend: bool) -> None:
+    """One small axes per dataset: the five models' fold values (dots) and their median (bar)."""
     steps, models = synth["steps"], synth["models"]
-    fig = new_figure(183, 160)
-    gs = GridSpec(1, len(steps), figure=fig, left=0.11, right=0.9, top=0.91, bottom=0.75, wspace=0.15)
     rng = np.random.default_rng(0)
-    first = None
+    axes = []
     for i, s in enumerate(steps):
-        ax = fig.add_subplot(gs[0, i], sharey=first)
-        first = first or ax
+        ax = fig.add_subplot(gs[0, i], sharey=axes[0] if axes else None)
         style_b(ax)
         for j, m in enumerate(models):
-            v = np.asarray(synth["fold_correlation"][s][m], float)
+            v = np.asarray(values[s][m], float)
             _synth_dot(ax, j + rng.uniform(-0.12, 0.12, len(v)), v, m, s=4)
             ax.plot([j - 0.3, j + 0.3], [np.nanmedian(v)] * 2, color="black", lw=0.9, zorder=3,
                     path_effects=_WHITE_EDGE)
-        ax.set_xticks(range(len(models)), [])
+        ax.set_xticks([])
+        ax.spines["bottom"].set_visible(False)
+        ax.axhline(0, color="lightgrey", lw=0.4, zorder=0)
         ax.set_xlim(-0.6, len(models) - 0.4)
         ax.set_title(f"{_dataset_title(synth, s)}\n{_caption_lines(i)}", fontsize=5.5, pad=2)
         if i:
             ax.tick_params(labelleft=False)
-        else:
-            ax.set_ylabel("Held-out within-trial\ncorrelation (median\nover units, per fold)")
-            _letter_at(ax, "a", 0.03, 0.965)
-            ax.legend(handles=_synth_handles(models), loc="upper left", handletextpad=0.1, fontsize=5)
+        axes.append(ax)
+    axes[0].set_ylabel(ylabel)
+    _letter_at(axes[0], letter, 0.03, letter_y)
+    if legend:
+        axes[0].legend(handles=_synth_handles(models), loc="upper left", handletextpad=0.1, fontsize=5)
 
-    gs = GridSpec(3, len(steps), figure=fig, left=0.11, right=0.9, top=0.64, bottom=0.08, wspace=0.12, hspace=0.08)
+
+def _supp_performance(synth: dict):
+    """Supplementary: within-trial correlation and correlation across trials (pooled r) per fold, five models."""
+    fig = new_figure(183, 110)
+    _panel_fold_dots(fig, GridSpec(1, 6, figure=fig, left=0.11, right=0.985, top=0.86, bottom=0.6, wspace=0.15),
+                     synth, synth["fold_correlation"], "Within-trial correlation\n(median over units,\nper fold)",
+                     "a", 0.95, legend=True)
+    _panel_fold_dots(fig, GridSpec(1, 6, figure=fig, left=0.11, right=0.985, top=0.36, bottom=0.08, wspace=0.15),
+                     synth, synth["fold_means"]["pearson_pooled"],
+                     "Correlation across trials\n(pooled r, mean over\nunits, per fold)", "b", 0.45, legend=False)
+    fig.text(0.11, 0.99, "One dot per validation fold, bar: median of the 10 folds", ha="left", va="top",
+             fontsize=5.5, color="grey")
+    fig.text(0.11, 0.49, "Pooled r: per unit, observed and predicted activity pooled over all validation trials and "
+             "bins, so trial-to-trial changes in level count", ha="left", va="top", fontsize=5.5, color="grey")
+    return fig
+
+
+def _supp_pairwise(synth: dict):
+    """Supplementary: every pair of models compared on the 10 fold means, as the notebook's plot_statistics_heatmap,
+    for every dataset and metric. Lower triangle: row model vs column model."""
+    steps, models = synth["steps"], synth["models"]
+    names = {"pearson": "Within-trial r", "pearson_pooled": "r across trials", "r2": "R²", "mse": "MSE"}
+    n = len(models)
+    fig = new_figure(183, 155)
+    gs = GridSpec(len(names), len(steps), figure=fig, left=0.15, right=0.9, top=0.88, bottom=0.15, wspace=0.08,
+                  hspace=0.08)
     short = [_SYNTH_SHORT[m] for m in models]
-    for r, metric in enumerate(("correlation", "r2", "mse")):
+    for r, metric in enumerate(names):
         for i, s in enumerate(steps):
             ax = fig.add_subplot(gs[r, i])
-            P = 100 * np.asarray(synth["pairwise"][metric][s], float)
-            ax.imshow(P, cmap=mpl.colormaps[_SEQUENTIAL].with_extremes(bad="#D9D9D9"), vmin=0, vmax=100,
-                      interpolation="nearest")
-            for (a, b), v in np.ndenumerate(P):
-                if np.isfinite(v):
-                    ax.text(b, a, f"{v:.0f}", ha="center", va="center", fontsize=4,
-                            color="white" if v > 60 else "black")
-            ax.set_xticks(range(len(models)), short if r == 2 else [], rotation=90)
-            ax.set_yticks(range(len(models)), short if i == 0 else [])
+            res = synth["pairwise_tests"][metric][s]
+            adv = np.asarray(res["advantage"], float)[1:, :-1]
+            lim = np.abs(adv).max() or 1.0
+            shown = np.where(np.tril(np.ones((n - 1, n - 1), bool)), adv / lim, np.nan)
+            ax.imshow(shown, cmap=_COOLWARM_BLANK, vmin=-1, vmax=1, interpolation="nearest")
+            for a in range(n - 1):
+                for b in range(a + 1):
+                    row, col = a + 1, b
+                    p = res["p_adj"][row, col]
+                    label = ("=" if res["nd"][row, col] else "n.s." if not np.isfinite(p) or p >= 0.05
+                             else "***" if p < 0.001 else "**" if p < 0.01 else "*")
+                    ax.text(b, a, label, ha="center", va="center", fontsize=4.5)
+            ax.set_xticks(range(n - 1), short[:-1] if r == len(names) - 1 else [], rotation=90)
+            ax.set_yticks(range(n - 1), short[1:] if i == 0 else [])
             ax.tick_params(length=0)
             for sp in ax.spines.values():
                 sp.set_visible(False)
             if r == 0:
-                ax.set_title(_dataset_title(synth, s), fontsize=5.5, pad=2)
+                ax.set_title(f"{_dataset_title(synth, s)}\n{_caption_lines(i)}", fontsize=5.5, pad=2)
             if i == len(steps) - 1:
-                ax.text(1.06, 0.5, _SYNTH_METRIC_NAME[metric], transform=ax.transAxes, rotation=270, ha="left",
-                        va="center", fontweight="bold")
-            if r == 0 and i == 0:
-                _letter_at(ax, "b", 0.03, 0.675)
-    fig.text(0.11, 0.68, "Units improved by the row model over the column model (%, paired Wilcoxon over "
-             "trials, FDR < 0.05 within fold, pooled over 10 folds)", ha="left", va="top", fontsize=5.5,
+                ax.text(1.06, 0.5, names[metric], transform=ax.transAxes, rotation=270, ha="left", va="center",
+                        fontweight="bold")
+    cax = fig.add_axes([0.4, 0.035, 0.25, 0.012])
+    cb = fig.colorbar(mpl.cm.ScalarMappable(norm=mpl.colors.Normalize(-1, 1), cmap=_COOLWARM_BLANK), cax=cax,
+                      orientation="horizontal", ticks=[-1, 0, 1])
+    cb.ax.set_xticklabels(["column model\nbetter", "0", "row model\nbetter"])
+    cb.outline.set_linewidth(0.4)
+    cb.set_label("Advantage of the row model (scaled to the largest difference in each matrix)", labelpad=2)
+    cb.ax.xaxis.set_label_position("top")
+    fig.text(0.15, 0.985, "Every pair of models compared on the 10 fold means (mean over units and trials). "
+             "=: difference below 0.015 for r or 0.01 for R² and MSE, not tested.", ha="left", va="top",
+             fontsize=5.5, color="grey")
+    fig.text(0.15, 0.965, "Stars: Wilcoxon signed-rank test over folds, Benjamini–Hochberg within each matrix "
+             "(* < 0.05, ** < 0.01, *** < 0.001); n.s.: not significant.", ha="left", va="top", fontsize=5.5,
              color="grey")
     return fig
 
@@ -5742,8 +5844,8 @@ def _supp_cov_parameters(synth: dict):
 
 
 def supplementary_synthetic(synth: dict) -> list:
-    """Synthetic supplement: model performance and pairwise tests, training curves, covariance parameters.
+    """Synthetic supplement: performance per fold, pairwise tests, training curves, covariance parameters.
     The notebook's plot_statistics_heatmap, plot_training_history and plot_prediction take no axes (they save their
     own files), so these panels are redrawn here in the paper style."""
     set_paper_style()
-    return [_supp_performance(synth), _supp_training(synth), _supp_cov_parameters(synth)]
+    return [_supp_performance(synth), _supp_pairwise(synth), _supp_training(synth), _supp_cov_parameters(synth)]

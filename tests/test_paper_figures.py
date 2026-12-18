@@ -170,13 +170,17 @@ def fake_synth(n_units=12, n_bins=21, n_trials=6, n_latents=4, seed=0):
     """Small `synth` dict with the schema of plot_functions.synthetic_figure_data, random values."""
     rng = np.random.default_rng(seed)
     N, K, M = n_units, n_bins, len(SYNTH_MODELS)
-    pairwise = {}
+    improved = {}
     for metric in ("correlation", "r2", "mse"):
-        pairwise[metric] = {}
+        improved[metric] = {}
         for s in SYNTH_STEPS:
             P = rng.random((M, M))
             np.fill_diagonal(P, np.nan)
-            pairwise[metric][s] = P
+            improved[metric][s] = P
+    fold_means = {k: {s: {m: rng.uniform(0, 0.5, 10) for m in SYNTH_MODELS} for s in SYNTH_STEPS}
+                  for k in ("pearson", "pearson_pooled", "r2", "mse")}
+    pairwise_tests = {k: {s: {"advantage": rng.normal(size=(M, M)), "nd": rng.random((M, M)) < 0.3,
+                              "p_adj": rng.random((M, M)) * 0.1} for s in SYNTH_STEPS} for k in fold_means}
     tuning = {v: {"maps": {k: rng.uniform(-0.3, 0.3, (N, K)) for k in ("real",) + SYNTH_STEPS},
                   "order": rng.permutation(N), "vmax": 0.3,
                   "similarity": {"real": np.nan, **{s: float(rng.random()) for s in SYNTH_STEPS}}}
@@ -199,7 +203,7 @@ def fake_synth(n_units=12, n_bins=21, n_trials=6, n_latents=4, seed=0):
         "example": {"fold": 9, "trial": 3, "z": {s: rng.normal(size=(N, K)) for s in SYNTH_STEPS}},
         "tuning": tuning,
         "fold_correlation": {s: {m: rng.uniform(0, 0.5, 10) for m in SYNTH_MODELS} for s in SYNTH_STEPS},
-        "pairwise": pairwise,
+        "improved": improved, "fold_means": fold_means, "pairwise_tests": pairwise_tests,
         "attribution": attribution,
         "shared_fraction": {s: {"Baseline / Shared": rng.uniform(0.01, 0.5, 10),
                                 "Conditional / Shared": np.full(10, 4e-15) if s in SYNTH_STEPS[:3]
@@ -247,3 +251,14 @@ def test_supplementary_synthetic():
     for fig in figs:
         assert abs(fig.get_figwidth() * 25.4 - 183) < .5
         assert fig.get_figheight() * 25.4 <= 247
+
+
+def test_fold_pairwise_tests_threshold_and_direction():
+    from src.plot_functions import _fold_pairwise_tests
+    rng = np.random.default_rng(0)
+    a = 0.5 + rng.normal(0, 0.01, 10)
+    values = {"A": a, "B": a + 0.005, "C": a - 0.1}
+    res = _fold_pairwise_tests(values, ("A", "B", "C"), "mse")
+    assert res["nd"][1, 0] and res["nd"][0, 1]                    # below the 0.01 threshold: not tested
+    assert res["advantage"][2, 0] > 0                              # lower MSE: the row model is better
+    assert res["p_adj"][2, 0] == res["p_adj"][0, 2] < 0.05

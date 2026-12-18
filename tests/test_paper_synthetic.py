@@ -132,6 +132,9 @@ def test_bin_covariance_pair_shapes(prep):
     truth, learned = bin_covariance_pair("step6", "Conditional / Shared")
     assert truth.shape == learned.shape == (K, K)
     assert np.allclose(truth, truth.T) and np.allclose(learned, learned.T, atol=1e-6)
+    loadings = cov_parameters("step6", "Conditional / Shared")["loadings"]   # (L, K*N)
+    n_units = loadings.shape[1] // K
+    assert np.trace(learned) == pytest.approx((loadings ** 2).sum() / n_units)   # shared block only, no identity
 
 
 def test_cov_parameters(prep):
@@ -150,6 +153,7 @@ def test_attribution_recovery_single_run_matches_recorded_numbers():
 
 def test_attribution_recovery_matches_recorded_numbers():
     a = attribution_recovery(ensemble=True)
+    assert attribution_recovery() is a and attribution_recovery(True) is a   # one cache entry, however it is called
     assert a["rew"]["r2"] == pytest.approx(0.90, abs=0.01) and a["tslp"]["r2"] == pytest.approx(0.77, abs=0.01)
     for v in ("tslp", "rew"):
         assert a[v]["exact"].shape == a[v]["model"].shape

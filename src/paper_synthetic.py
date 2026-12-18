@@ -239,16 +239,21 @@ def _cov_state(step, label, fold):
     return lam.numpy(), ls.numpy(), noise.numpy()
 
 
-def _learned_covariance(step, label, fold):
-    """Learned covariance, (K*N, K*N) in (bin, unit) order: ``get_covariance_matrix`` of the restored
-    ``SharedCovModel``, i.e. the shared block (``CovModel.build_component_covariance``) plus the identity and the noise
-    variances on the diagonal. Only the diagonal differs from the shared block."""
-    lam, ls, noise = _cov_state(step, label, fold)
+def _shared_covariance(step, label, fold):
+    """Shared block of the learned covariance, (K*N, K*N) in (bin, unit) order
+    (``CovModel.build_component_covariance``)."""
+    lam, ls, _ = _cov_state(step, label, fold)
     K, N, _ = lam.shape
     d = np.arange(K)[None, :] - np.arange(K)[:, None]
     kernel = np.exp(-0.5 * (d[None] / ls[:, None, None]) ** 2)
-    cov = np.einsum("tuk,kts,svk->tusv", lam, kernel, lam).reshape(K * N, K * N)
-    cov[np.diag_indices(K * N)] += 1.0 + noise.ravel()
+    return np.einsum("tuk,kts,svk->tusv", lam, kernel, lam).reshape(K * N, K * N)
+
+
+def _learned_covariance(step, label, fold):
+    """Learned covariance as ``get_covariance_matrix`` of the restored ``SharedCovModel``: the shared block plus the
+    identity and the noise variances on the diagonal. Only the diagonal differs from the shared block."""
+    cov = _shared_covariance(step, label, fold)
+    cov[np.diag_indices(len(cov))] += 1.0 + _cov_state(step, label, fold)[2].ravel()
     return cov
 
 
@@ -263,7 +268,8 @@ def _true_covariance(step):
 def covariance_pair(step, label="Conditional / Shared"):
     """(truth, learned) same-bin unit x unit covariance averaged over bins, (N, N), for steps 4-6
     (``export_data.py:211-252``): truth from the injected noise, learned from the last fold (fold 9). The learned
-    diagonal includes the model's identity and noise terms, which the injected-noise truth has no counterpart for."""
+    diagonal includes the model's identity and noise terms, which the injected-noise truth has no counterpart for, so
+    take colour limits from the off-diagonal values (as ``export_data.py:243-248``)."""
     truth = _true_covariance(step)
     learned = _learned_covariance(step, label, N_FOLDS - 1)
     K = len(prepare()["bin_times"])
@@ -272,10 +278,14 @@ def covariance_pair(step, label="Conditional / Shared"):
 
 
 def bin_covariance_pair(step, label):
-    """(truth, learned) same-unit bin x bin covariance averaged over units, (K, K), last fold, steps 4-6."""
+    """(truth, learned) same-unit bin x bin covariance averaged over units, (K, K), last fold, steps 4-6.
+
+    The learned matrix is the shared block only (no identity or noise variances), so its time structure is not hidden
+    under the identity term on the diagonal and it compares like with like with the injected noise.
+    """
     K = len(prepare()["bin_times"])
     out = []
-    for cov in (_true_covariance(step), _learned_covariance(step, label, N_FOLDS - 1)):
+    for cov in (_true_covariance(step), _shared_covariance(step, label, N_FOLDS - 1)):
         N = cov.shape[0] // K
         out.append(np.einsum("aibi->ab", cov.reshape(K, N, K, N)) / N)
     return tuple(out)
@@ -304,7 +314,6 @@ def cov_parameters(step, label):
             "noise": noise}
 
 
-@functools.lru_cache(maxsize=None)
 def attribution_recovery(ensemble=True):
     """Model SHAP vs the generator's exact Shapley values, dataset 3, fold-0 validation trials
     (``export_data.py:254-288``; notebook cell 141 ported, cell 153 for the ensemble).
@@ -312,8 +321,14 @@ def attribution_recovery(ensemble=True):
     The model SHAP is the single run (``shap_values_step3``) or, with ``ensemble``, the mean over the refits
     (``shap_values_permutations_step3``). Returns {"tslp", "rew"}: {"exact", "model": (T_valid, K, N),
     "exact_map", "model_map": mean |SHAP| over trials (K, N), "r2" (pooled), "slope" (model on exact, through the
-    origin), "pattern_r" (r of the mean |SHAP| maps)}.
+    origin), "pattern_r" (r of the mean |SHAP| maps)}. Cached per value of ``ensemble``.
     """
+    return _attribution_recovery(bool(ensemble))
+
+
+@functools.lru_cache(maxsize=None)
+def _exact_shap():
+    """Exact two-player Shapley values (tslp, rew) of the dataset-3 generator, (T_valid, 2, K, N) (cell 141)."""
     prep = prepare()
     T = len(prep["task_vars"])
     x_raw, betas3, lam3 = _glm_inputs(prep, ["tslp", "rew"])
@@ -353,6 +368,12 @@ def attribution_recovery(ensemble=True):
         shap_true[t, 0] = 0.5 * ((v_tslp - v_empty) + (v_both - v_rew))
         shap_true[t, 1] = 0.5 * ((v_rew - v_empty) + (v_both - v_tslp))
 
+    return shap_true
+
+
+@functools.lru_cache(maxsize=None)
+def _attribution_recovery(ensemble):
+    shap_true = _exact_shap()
     if ensemble:
         shap_model = np.nanmean(_cache("shap_values_permutations_step3"), axis=0)
     else:

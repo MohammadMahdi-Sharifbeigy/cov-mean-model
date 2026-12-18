@@ -97,3 +97,19 @@ def test_matrix_cluster_colorbar():
     np.fill_diagonal(C, np.nan)
     panel_matrix(ax, C, cluster=True, colorbar_label="corr")
     assert len(ax.child_axes) == 1
+
+
+def test_outside_note_small_fraction_is_not_zero():
+    from src.plot_functions import outside_note
+    assert outside_note(0.0) == ""
+    assert outside_note(0.0004) == "<0.1% of points outside the axis"
+    assert outside_note(0.0123) == "1.2% of points outside the axis"
+
+
+def test_raincloud_outside_note_counts():
+    _, axes = plt.subplots(1, 2)
+    g = np.r_[np.linspace(0, 1, 3000), 50.0]                     # one unit of 3001 outside
+    panel_raincloud(axes[0], {"Tony": g}, "Δ")
+    assert axes[0].get_title(loc="right") == "<0.1% of units outside the axis"
+    panel_raincloud(axes[1], {"Tony": np.linspace(0, 1, 50)}, "Δ", clip_percentile=(0, 100))
+    assert axes[1].get_title(loc="right") == ""

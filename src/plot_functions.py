@@ -3957,8 +3957,12 @@ def panel_letter(ax, letter: str, dx: float = -0.18) -> None:
     ax.text(dx, 1.0, letter, transform=ax.transAxes, fontsize=8, fontweight="bold", va="bottom", ha="right")
 
 
-def outside_note(fraction: float) -> str:
-    return f"{fraction * 100:.1f}% of points outside the axis" if fraction > 0 else ""
+def outside_note(fraction: float, what: str = "points") -> str:
+    """"x% of points outside the axis"; empty when nothing is outside, "<0.1%" when a share rounds to 0.0."""
+    if fraction <= 0:
+        return ""
+    pct = fraction * 100
+    return f"{'<0.1' if pct < 0.05 else f'{pct:.1f}'}% of {what} outside the axis"
 
 
 def new_figure(width_mm: float, height_mm: float):
@@ -4200,8 +4204,8 @@ def panel_raincloud(ax, values_by_monkey: dict, ylabel: str, clip_percentile=(1,
     ax.set_xticks(range(len(vals)), list(vals))
     ax.set_xlim(-0.6, len(vals) - 0.4)
     ax.set_ylim(ylo, yhi)
-    ax.set_title(f"{np.mean((allg < ylo) | (allg > yhi)) * 100:.1f}% of units outside the axis", loc="right",
-                 fontsize=5, color="grey", pad=8)
+    ax.set_title(outside_note(np.mean((allg < ylo) | (allg > yhi)), "units"), loc="right", fontsize=5, color="grey",
+                 pad=8)
     ax.set_ylabel(ylabel)
 
 
@@ -4273,7 +4277,7 @@ from datetime import datetime
 
 from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
 
-from src.paper_data import BIN_TIMES, BIN_WIDTH, EXAMPLE
+from src.paper_data import BIN_TIMES, BIN_WIDTH, EXAMPLE, session_sort_key
 
 _MODEL_NAME = {"baseline": "PSTH", "mean": "Task mean", "mean_cov": "Task mean + shared"}
 _MODEL_AXIS = {"baseline": "PSTH", "mean": "task mean", "mean_cov": "task mean + shared"}
@@ -4281,9 +4285,9 @@ _GROUP_NAME = {"Tony": "Tony", "Gin": "Gin", "all": "Both monkeys"}
 
 
 def _group_sessions(data: dict, group: str) -> list:
-    """Session dicts of the group: Tony sorted by name, then Gin."""
+    """Session dicts of the group: Tony, then Gin, each by recording date and block (paper_data.session_sort_key)."""
     return [data[n] for m in ("Tony", "Gin") if group in ("all", m)
-            for n in sorted(data) if data[n]["monkey"] == m]
+            for n in sorted(data, key=session_sort_key) if data[n]["monkey"] == m]
 
 
 def _corr(d: dict, split: str, model: str) -> np.ndarray:
@@ -4365,6 +4369,10 @@ def _panel_model_scatter(ax, sessions: list, ex: dict, group: str, pooled_b: boo
                               colour_x=MODEL[x_model], colour_y=MODEL[y_model], title=title,
                               clip_percentile=5 if pooled_b else None, delta_label="Δr",
                               better_y=better_y, better_x=better_x)
+    if y_model == "mean":                                # light blue is too pale for text: darken as for the x side
+        for t in ax.texts:
+            if t.get_text() == better_y:
+                t.set_color(tuple(0.7 * np.array(mpl.colors.to_rgb(MODEL["mean"]))))
     # the gain histogram fills the top-right corner and reaches the default upper-left legend; the lower-right half
     # (x model better) is nearly empty in these comparisons, so the legend goes there, above the corner label
     leg = ax.get_legend()
@@ -4406,8 +4414,6 @@ def _panel_gain_raincloud(ax, sessions: list, x_model: str, y_model: str, ylabel
     for c in ax.collections:
         if isinstance(c, mpl.collections.PolyCollection):
             c.set_clip_path(band)
-    if ax.get_title(loc="right").startswith("0.0%"):     # as outside_note: no note when nothing is outside
-        ax.set_title("", loc="right")
 
 
 def figure_5(data: dict, group: str, example: str | None = None, pooled_b: bool = False):
@@ -4449,16 +4455,22 @@ def figure_5(data: dict, group: str, example: str | None = None, pooled_b: bool 
     panel_letter(ax, "f", dx=-0.2)
 
     # g: cumulative spectrum of the learned shared covariance, mean and 95% CI across sessions per monkey
+    # x: component index / number of components (units x bins), so sessions of any size share one axis; each
+    # spectrum is interpolated (log x) on a grid from the smallest session's first component to 1
     ax = fig.add_subplot(gs[2, 0])
-    n_show = min(len(d["shared"]["spectrum"]) for d in with_shared)
+    frac = np.geomspace(1 / min(len(d["shared"]["spectrum"]) for d in with_shared), 1, 200)
     curves = {}
     for d in with_shared:
-        curves.setdefault(d["monkey"], []).append(d["shared"]["spectrum"][:n_show])
-    panel_time_course(ax, curves, np.arange(1, n_show + 1), "Cumulative fraction of\nshared variance")
+        spectrum = d["shared"]["spectrum"]
+        own = np.arange(1, len(spectrum) + 1) / len(spectrum)
+        curves.setdefault(d["monkey"], []).append(np.interp(np.log(frac), np.log(own), spectrum))
+    panel_time_course(ax, curves, frac, "Cumulative fraction of\nshared variance")
     ax.set_xscale("log")
-    ax.set_xlim(1, n_show)
+    ax.set_xlim(frac[0], 1)
+    ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
     ax.set_ylim(0, 1.02)
-    ax.set_xlabel("Number of components")
+    ax.set_xlabel("Fraction of components")
     panel_letter(ax, "g", dx=-0.13)
     ax.set_title("Structure of the learned shared covariance", loc="left", pad=6, fontweight="bold")
 
@@ -4489,14 +4501,24 @@ def figure_5(data: dict, group: str, example: str | None = None, pooled_b: bool 
     panel_letter(ax, "h", dx=-0.2)
 
     # i: the session's median gain vs number of units
+    # Spearman within each monkey: pooled over monkeys the sign can flip (the monkeys differ in both variables)
     ax = fig.add_subplot(gs[2, 2])
     style_b(ax)
-    xs = [d["n_units"] for d in sessions]
-    ys = [np.median(_corr(d, "valid", "mean_cov") - _corr(d, "valid", "mean")) for d in sessions]
-    for d, xv, yv in zip(sessions, xs, ys):
-        _session_dot(ax, xv, yv, d["monkey"], d["n_units"])
-    rho, p = stats.spearmanr(xs, ys)
-    ax.set_title(f"Spearman ρ = {rho:.2f}, {_p_text(p)}", loc="right", fontsize=5.5, color="grey")
+    points = {}
+    for d in sessions:
+        yv = np.median(_corr(d, "valid", "mean_cov") - _corr(d, "valid", "mean"))
+        _session_dot(ax, d["n_units"], yv, d["monkey"], d["n_units"])
+        points.setdefault(d["monkey"], []).append((d["n_units"], yv))
+    for k, (m, pts) in enumerate(points.items()):
+        xs, ys = np.array(pts, float).T
+        if len(pts) < 3 or np.ptp(xs) == 0 or np.ptp(ys) == 0:
+            stat = "Spearman ρ n/a"
+        else:
+            rho, p = stats.spearmanr(xs, ys)
+            stat = f"Spearman ρ = {rho:.2f}, {_p_text(p)}"
+        ax.annotate(f"{m} (n = {len(pts)}): {stat}", xy=(1, 1), xycoords="axes fraction",
+                    xytext=(0, 2 + 7 * (len(points) - 1 - k)), textcoords="offset points", ha="right", va="bottom",
+                    fontsize=5.5, color=MONKEY[m])
     ax.set_xlabel("Number of units")
     ax.set_ylabel("Median Δr per session")
     panel_letter(ax, "i", dx=-0.2)
@@ -4518,9 +4540,6 @@ def figure_4(data: dict, group: str, example: str | None = None, pooled_b: bool 
     ax = fig.add_subplot(gs[0, 2])
     _panel_model_scatter(ax, sessions, ex, group, pooled_b, "baseline", "mean", "improved_mean",
                          "task mean better", "PSTH better", title_sep="\n")
-    for t in ax.texts:                                   # light blue is too pale for text: darken as for the x side
-        if t.get_text() == "task mean better":
-            t.set_color(tuple(0.7 * np.array(mpl.colors.to_rgb(MODEL["mean"]))))
     panel_letter(ax, "b", dx=-0.24)
 
     ax = fig.add_subplot(gs[1, 0])
@@ -4552,7 +4571,6 @@ _TASK_CLASSES = ("reward_prediction", "reward_outcome", "action_planning")
 _VAR_CLASS = {v: c for c, members in CLASSES.items() for v in members}
 _MOVEMENT_IDX = [VARIABLES.index(v) for v in CLASSES["movement"]]
 _SELECTIVITY_WINDOW = (-1, 2)
-_EFFECT_THRESHOLD = 5
 _SEQUENTIAL = "Reds"                                     # magnitudes; no grey, green or purple (monkeys, grey mask)
 
 
@@ -4674,14 +4692,15 @@ def _panel_selectivity_matrix(ax, d: dict) -> None:
     order = np.lexsort(keys)
     panel_matrix(ax, eff[:, order], cmap=_SEQUENTIAL, symmetric=False, grey_mask=~sig[:, order])
     ax.set_aspect("auto")
-    top = np.percentile(eff[sig], 99) if sig.any() else _EFFECT_THRESHOLD
-    ax.images[-1].set_clim(0, top)
+    threshold = d["selectivity"]["min_effect"]          # coloured (significant) cells are at least this
+    top = max(np.percentile(eff[sig], 99) if sig.any() else threshold, threshold + 1)
+    ax.images[-1].set_clim(threshold, top)
     ax.set_yticks(range(len(_ROW_NAME)), _ROW_NAME, fontsize=5)
     for lab, cls in zip(ax.get_yticklabels(), _ROW_CLASS):
         lab.set_color(_class_text(cls))
     ax.tick_params(length=0)
     ax.set_xlabel(f"Unit ({sig.shape[1]}), sorted by class selectivity")
-    _colorbar(ax, "Standardized\neffect", ticks=[0, _EFFECT_THRESHOLD, round(top)], fmt="{:.0f}")
+    _colorbar(ax, "Standardized\neffect", ticks=[threshold, round(top)], fmt="{:g}")
 
 
 def figure_6(data: dict, group: str, example: str | None = None):
@@ -4758,7 +4777,8 @@ def figure_6(data: dict, group: str, example: str | None = None):
     M = np.array([np.mean([c[i] for c in curves], axis=0) for i in task_idx]
                  + [np.mean([np.abs(_movement_sum(d["selectivity"]["shap_z"])).mean(axis=1) for d in sessions],
                             axis=0)])
-    ax.imshow(M, cmap=_SEQUENTIAL, vmin=0, vmax=M.max(), aspect="auto", interpolation="nearest",
+    vmax = M[:len(task_idx)].max()                       # task rows set the scale; the movement row may saturate
+    ax.imshow(M, cmap=_SEQUENTIAL, vmin=0, vmax=vmax, aspect="auto", interpolation="nearest",
               extent=(BIN_TIMES[0] - 0.1, BIN_TIMES[-1] + 0.1, len(M) - 0.5, -0.5))
     ax.axvline(0, color="black", lw=0.4, ls=(0, (2, 2)))
     for sp in ax.spines.values():
@@ -4769,8 +4789,9 @@ def figure_6(data: dict, group: str, example: str | None = None):
         lab.set_color(_class_text(cls))
     ax.set_xticks([-2, -1, 0, 1, 2])
     ax.set_xlabel("Time from press (s)")
-    ax.set_title(f"Mean over {len(sessions)} sessions", loc="left", fontsize=5.5, color="grey", pad=4)
-    _colorbar(ax, "Mean |standardized SHAP|", ticks=[0, np.floor(M.max() * 10) / 10])
+    note = "; colour scale set by the task rows,\nthe movement row saturates" if M[-1].max() > vmax else ""
+    ax.set_title(f"Mean over {len(sessions)} sessions{note}", loc="left", fontsize=5.5, color="grey", pad=4)
+    _colorbar(ax, "Mean |standardized SHAP|", ticks=[0, np.floor(vmax * 10) / 10])
     panel_letter(ax, "d", dx=-0.62)
     return fig
 
@@ -4786,6 +4807,13 @@ def figure_7(data: dict, group: str, example: str | None = None):
 
     row_class, row_name = _ROW_CLASS, _ROW_NAME
     sig_rows = [_selectivity_rows(d["selectivity"])[0] for d in sessions]
+    by_threshold = {}
+    for d in sessions:
+        by_threshold.setdefault(d["selectivity"]["min_effect"], []).append(d["name"])
+    if len(by_threshold) > 1:
+        raise ValueError("Sessions disagree on the selectivity threshold min_effect (selectivity/thresholds.pkl): "
+                         + "; ".join(f"{v:g} in {', '.join(n)}" for v, n in by_threshold.items()))
+    threshold = next(iter(by_threshold))
 
     # a: % selective units per variable, grouped by class; session dots and the pooled line
     gs1 = GridSpec(1, 2, figure=fig, left=0.155, right=0.985, top=0.92, bottom=0.7, wspace=0.33,
@@ -4844,7 +4872,7 @@ def figure_7(data: dict, group: str, example: str | None = None):
             ax.plot(frac, e, color=MONKEY[d["monkey"]], lw=0.4, alpha=0.6)
             ranked.append(np.interp(grid, frac, e))
         ax.plot(grid, np.mean(ranked, axis=0), color="black", lw=1.2)
-        ax.axhline(_EFFECT_THRESHOLD, color="black", lw=0.5, ls=(0, (2, 2)))
+        ax.axhline(threshold, color="black", lw=0.5, ls=(0, (2, 2)))
         ax.set_title(_VAR_NAME[v], fontsize=5.5, pad=2, color=_class_text(_VAR_CLASS[v]))
         ax.set_xticks([0, 0.5, 1], ["0", "0.5", "1"] if j >= 3 else [])
         ax.set_xlim(0, 1)
@@ -4859,33 +4887,48 @@ def figure_7(data: dict, group: str, example: str | None = None):
     axes_b[2].legend(handles=[Line2D([], [], color=MONKEY[m], lw=0.6, label=f"{m} session")
                               for m in dict.fromkeys(monkeys)]
                      + [Line2D([], [], color="black", lw=1.2, label="mean"),
-                        Line2D([], [], color="black", lw=0.5, ls=(0, (2, 2)), label=f"threshold ({_EFFECT_THRESHOLD})")],
+                        Line2D([], [], color="black", lw=0.5, ls=(0, (2, 2)), label=f"threshold ({threshold:g})")],
                      loc="upper right", fontsize=4.8, handlelength=1.4, labelspacing=0.2)
 
     # c: session x variable matrix of % selective; grey: no selective unit in that session
     gs2 = GridSpec(1, 2, figure=fig, left=0.135, right=0.985, top=0.545, bottom=0.355, wspace=0.5,
                    width_ratios=[1, 1.25])
     ax = fig.add_subplot(gs2[0, 0])
+    ax.set_label("fig7c")
     pct = np.array([100 * sig.mean(axis=1) for sig in sig_rows])            # (sessions, 7)
     any_sel = np.array([sig.any(axis=1) for sig in sig_rows])
     panel_matrix(ax, pct, cmap=_SEQUENTIAL, symmetric=False, grey_mask=~any_sel)
     ax.set_aspect("auto")
     ax.images[-1].set_clim(0, 100)
-    titles = [_session_title(d["name"]) for d in sessions]
-    titles = [t + (f", block {d['name'].rsplit('block', 1)[-1]}" if titles.count(t) > 1 else "")
-              for t, d in zip(titles, sessions)]                               # two blocks recorded on one day
-    ax.set_yticks(range(len(sessions)), titles, fontsize=5)
-    for lab, m in zip(ax.get_yticklabels(), monkeys):
-        lab.set_color(MONKEY[m])
+    bands = {m: [k for k, mk in enumerate(monkeys) if mk == m] for m in dict.fromkeys(monkeys)}  # rows by monkey
+    for rows in list(bands.values())[1:]:
+        ax.axhline(rows[0] - 0.5, color="white", lw=1.0)
+    row_mm = ax.get_position().height * fig.get_figheight() / MM / len(sessions)
+    if row_mm >= 2:                                      # a 5 pt label per session fits
+        titles = [_session_title(d["name"]) for d in sessions]
+        titles = [t + (f", block {d['name'].rsplit('block', 1)[-1]}" if titles.count(t) > 1 else "")
+                  for t, d in zip(titles, sessions)]                           # two blocks recorded on one day
+        ax.set_yticks(range(len(sessions)), titles, fontsize=5)
+        for lab, m in zip(ax.get_yticklabels(), monkeys):
+            lab.set_color(MONKEY[m])
+    else:                                                # too many rows: a bracket per monkey, sessions by date
+        for m, rows in bands.items():
+            ax.plot([-0.03] * 2, [rows[0] - 0.4, rows[-1] + 0.4], transform=ax.get_yaxis_transform(),
+                    color=MONKEY[m], lw=1.2, clip_on=False, solid_capstyle="butt")
+            ax.annotate(f"{m}\n(n = {len(rows)})", xy=(-0.03, (rows[0] + rows[-1]) / 2),
+                        xycoords=ax.get_yaxis_transform(), xytext=(-3, 0), textcoords="offset points",
+                        ha="right", va="center", fontsize=5.5, color=MONKEY[m], linespacing=1.0)
+        ax.set_ylabel("Sessions (by date)", labelpad=34)
     ax.set_xticks(range(len(row_name)), ["Movement" if c == "movement" else n for c, n in zip(row_class, row_name)],
                   rotation=40, ha="right", rotation_mode="anchor")
     for lab, cls in zip(ax.get_xticklabels(), row_class):
         lab.set_color(_class_text(cls))
     ax.tick_params(length=0)
-    for j in range(len(row_name)):
-        ax.text(j, -0.7, f"{any_sel[:, j].sum()}/{len(sessions)}", ha="center", va="bottom", fontsize=5)
-    ax.text(-0.6, -0.7, "Sessions with a\nselective unit", ha="right", va="bottom", fontsize=5, color="grey",
-            linespacing=1.0)
+    for j in range(len(row_name)):                      # 2 pt above the matrix, clear of the row labels
+        ax.annotate(f"{any_sel[:, j].sum()}/{len(sessions)}", xy=(j, 1), xycoords=("data", "axes fraction"),
+                    xytext=(0, 2), textcoords="offset points", ha="center", va="bottom", fontsize=5)
+    ax.annotate("Sessions with a\nselective unit", xy=(0, 1), xycoords="axes fraction", xytext=(-3, 2),
+                textcoords="offset points", ha="right", va="bottom", fontsize=5, color="grey", linespacing=1.0)
     _colorbar(ax, "Selective units (%)", ticks=[0, 50, 100])
     _letter_at(ax, "c", 0.035)
 
@@ -5071,12 +5114,12 @@ def figure_3(data: dict, trials: dict, group: str, example: str | None = None):
         r = np.concatenate(rates)
         q1, med, q3 = np.percentile(r, [25, 50, 75], axis=0)
         ax.fill_between(BIN_TIMES, q1, q3, color=MONKEY[m], alpha=0.25, lw=0)
-        ax.plot(BIN_TIMES, med, color=MONKEY[m], lw=1.2, label=f"{m} ({len(r)} units)")
+        ax.plot(BIN_TIMES, med, color=MONKEY[m], lw=1.2, label=f"{m} (n = {len(rates)} sessions, {len(r)} units)")
         drawn = True
     if drawn:
         ax.axvline(0, color="grey", lw=0.4, ls=(0, (2, 2)), zorder=0)
         ax.set_xlim(BIN_TIMES[0], BIN_TIMES[-1])
-        ax.set_ylim(0, None)
+        ax.set_ylim(0, 1.5 * ax.get_ylim()[1])           # headroom: the legend sits above the curves
         ax.set_xlabel("Time from press (s)")
         ax.set_ylabel("Firing rate (spikes s$^{-1}$)")
         ax.legend(loc="upper left", title="median and IQR across units", title_fontsize=5, alignment="left")

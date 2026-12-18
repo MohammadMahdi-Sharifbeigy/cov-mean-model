@@ -262,3 +262,152 @@ def test_fold_pairwise_tests_threshold_and_direction():
     assert res["nd"][1, 0] and res["nd"][0, 1]                    # below the 0.01 threshold: not tested
     assert res["advantage"][2, 0] > 0                              # lower MSE: the row model is better
     assert res["p_adj"][2, 0] == res["p_adj"][0, 2] < 0.05
+
+
+# ----- final review fixes -----
+import matplotlib as mpl
+import pytest
+
+from src.plot_functions import MODEL, MONKEY
+
+
+def _dated(fake_session, names, seed=0):
+    """Fake sessions with real-style names (monkey_date_block), keyed by name."""
+    out = {}
+    for k, name in enumerate(names):
+        d = fake_session(monkey=name.split("_")[0], n_units=18 + k % 5, seed=seed + k)
+        d["name"] = name
+        out[name] = d
+    return out
+
+
+def test_group_sessions_order_by_date_then_block(fake_session):
+    from src.plot_functions import _group_sessions
+    data = _dated(fake_session, ["Gin_30Sep15_block1", "Tony_04Mar16_block1", "Tony_02Dec15_block3",
+                                 "Gin_01Sep15_block1", "Tony_04Dec15_block1", "Tony_02Dec15_block10",
+                                 "Tony_02Feb16_block1"])
+    assert [d["name"] for d in _group_sessions(data, "all")] == [
+        "Tony_02Dec15_block3", "Tony_02Dec15_block10", "Tony_04Dec15_block1", "Tony_02Feb16_block1",
+        "Tony_04Mar16_block1", "Gin_01Sep15_block1", "Gin_30Sep15_block1"]
+
+
+def _spearman_texts(fig):
+    return [t for a in fig.axes for t in a.texts if "ρ" in t.get_text()]
+
+
+def test_figure_5_spearman_per_monkey(fake_sessions, fake_session):
+    from scipy import stats
+
+    from src.plot_functions import _corr
+    extra = fake_session(monkey="Gin", n_units=33, seed=9)
+    extra["name"] = "Gin_2"
+    fake_sessions["Gin_2"] = extra
+    texts = _spearman_texts(figure_5(fake_sessions, "all", example="Tony_0"))
+    assert [t.get_text().split(" ")[0] for t in texts] == ["Tony", "Gin"]
+    for t in texts:
+        m = t.get_text().split(" ")[0]
+        assert mpl.colors.same_color(t.get_color(), MONKEY[m])
+        mine = [d for d in fake_sessions.values() if d["monkey"] == m]
+        rho = stats.spearmanr([d["n_units"] for d in mine],
+                              [np.median(_corr(d, "valid", "mean_cov") - _corr(d, "valid", "mean")) for d in mine])[0]
+        assert f"ρ = {rho:.2f}" in t.get_text() and f"n = {len(mine)}" in t.get_text()
+    assert not any("pooled" in t.get_text() for t in texts)
+    texts = _spearman_texts(figure_5(fake_sessions, "Gin", example="Gin_0"))
+    assert len(texts) == 1 and texts[0].get_text().startswith("Gin")
+
+
+def test_figure_5_spearman_needs_three_sessions(fake_sessions):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        texts = _spearman_texts(figure_5(fake_sessions, "Gin", example="Gin_0"))    # two Gin sessions
+    assert "n/a" in texts[0].get_text()
+
+
+def test_figure_5_spectrum_by_fraction_of_components(fake_sessions):
+    for k, d in enumerate(fake_sessions.values()):           # spectra of different lengths
+        n = 3 + 4 * k
+        d["shared"]["spectrum"] = np.linspace(0.5, 1, n)
+    fig = figure_5(fake_sessions, "all", example="Tony_0")
+    ax = next(a for a in fig.axes if "fraction of components" in a.get_xlabel().lower())
+    assert ax.get_xlim()[1] == pytest.approx(1.0)
+    assert ax.get_xlim()[0] == pytest.approx(1 / 3)              # the smallest session's first component
+    assert ax.get_xscale() == "log"
+    for line in ax.lines:                                        # no session is cut short: every curve reaches 1
+        assert np.asarray(line.get_ydata())[-1] == pytest.approx(1.0)
+
+
+def test_figure_7_threshold_from_sessions(fake_sessions):
+    from src.plot_functions import figure_7
+    for d in fake_sessions.values():
+        d["selectivity"]["min_effect"] = 4.0
+    fig = figure_7(fake_sessions, "all", example="Tony_0")
+    assert any(len(l.get_ydata()) and np.all(np.asarray(l.get_ydata(), float) == 4)
+               for a in fig.axes for l in a.lines)
+    assert any("threshold (4)" in t for t in all_text(fig))
+    e = next(a for a in fig.axes if a.get_title(loc="left").startswith("Example session"))
+    assert e.images[-1].get_clim()[0] == 4.0                     # 7e scale starts at the threshold
+    fake_sessions["Gin_1"]["selectivity"]["min_effect"] = 6.0
+    with pytest.raises(ValueError, match="min_effect"):
+        figure_7(fake_sessions, "all", example="Tony_0")
+
+
+def _overlaps(boxes):
+    return [(a, b) for i, (a, ba) in enumerate(boxes) for b, bb in boxes[i + 1:] if ba.overlaps(bb)]
+
+
+def _panel_c_boxes(fig):
+    """Window extents of the texts of Fig. 7c: row labels, count row, header and monkey bands (the rotated column
+    labels are left out: their axis-aligned boxes overlap by construction)."""
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    ax = next(a for a in fig.axes if a.get_label() == "fig7c")
+    texts = [t for t in ax.get_yticklabels() + ax.texts if t.get_text()]
+    return ax, [(t.get_text(), t.get_window_extent(r)) for t in texts]
+
+
+@pytest.mark.parametrize("n_tony, n_gin, per_row", [(18, 12, False), (0, 12, True), (18, 0, False)])
+def test_figure_7c_labels_do_not_overlap(fake_session, n_tony, n_gin, per_row):
+    from src.plot_functions import figure_7
+    days = [f"{d:02d}Dec15" for d in range(1, 29)]
+    names = ([f"Tony_{days[k]}_block1" for k in range(n_tony)] + [f"Gin_{days[k]}_block1" for k in range(n_gin)])
+    data = _dated(fake_session, names)
+    group = "all" if n_tony and n_gin else "Tony" if n_tony else "Gin"
+    fig = figure_7(data, group, example=names[0])
+    ax, boxes = _panel_c_boxes(fig)
+    assert not _overlaps(boxes)
+    labels = [t.get_text() for t in ax.get_yticklabels() if t.get_text()]
+    assert (len(labels) == n_tony + n_gin) == per_row
+    if not per_row:                                              # monkey bands with session counts
+        for m, n in (("Tony", n_tony), ("Gin", n_gin)):
+            if n:
+                assert any(t.get_text() == f"{m}\n(n = {n})" for t in ax.texts)
+
+
+def test_figure_6d_scale_from_task_rows(fake_sessions):
+    from src.plot_functions import figure_6
+    for d in fake_sessions.values():
+        d["selectivity"]["shap_z"][:4] *= 10                      # movement far stronger than any task variable
+    fig = figure_6(fake_sessions, "all", example="Tony_0")
+    ax = next(a for a in fig.axes if a.get_title(loc="left").startswith("Mean over"))
+    M = ax.images[-1].get_array()
+    assert ax.images[-1].get_clim()[1] == pytest.approx(M[:6].max())
+    assert M[6].max() > M[:6].max()
+    assert "saturat" in " ".join(all_text(fig) + [a.get_ylabel() for a in fig.axes])
+
+
+def test_task_mean_better_is_darkened_everywhere(fake_sessions):
+    from src.plot_functions import figure_4, session_gallery
+    dark = tuple(0.7 * np.array(mpl.colors.to_rgb(MODEL["mean"])))
+    for fig in (figure_4(fake_sessions, "all", example="Tony_0"), session_gallery(fake_sessions["Tony_0"], None)):
+        hits = [t for a in fig.axes for t in a.texts if t.get_text() == "task mean better"]
+        assert hits and all(mpl.colors.same_color(t.get_color(), dark) for t in hits)
+
+
+def test_figure_3e_legend_counts_sessions(fake_sessions):
+    from src.plot_functions import figure_3
+    trials = {n: fake_trials(d, i) for i, (n, d) in enumerate(fake_sessions.items())}
+    trials["Tony_1"] = None
+    texts = all_text(figure_3(fake_sessions, trials, "all", example="Tony_0"))
+    assert any(t == "Tony (n = 2 sessions, 48 units)" for t in texts)
+    assert any(t == "Gin (n = 2 sessions, 47 units)" for t in texts)

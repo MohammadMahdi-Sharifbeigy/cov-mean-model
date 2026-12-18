@@ -172,15 +172,23 @@ def fold_metric(results, step, label, metric="correlation"):
     return np.array(out)
 
 
-def improved_fraction(results, step, label_base, label_model, metric):
-    """Fraction of units improved by label_model over label_base, pooled over folds and units.
+def fold_trial_indices(n_trials, seed=SEED):
+    """Validation trials of each of the ``N_FOLDS`` folds, as ``prepare_kfold_datasets`` splits them: a seeded
+    permutation cut into folds whose sizes differ by at most one (the first ``n_trials % N_FOLDS`` are one larger)."""
+    fold_sizes = np.full(N_FOLDS, n_trials // N_FOLDS)
+    fold_sizes[: n_trials % N_FOLDS] += 1
+    return np.split(np.random.default_rng(seed).permutation(n_trials), np.cumsum(fold_sizes)[:-1])
 
-    Per fold, ``paper_data.improved_units`` (paired Wilcoxon over the fold's trials, BH-FDR over units).
+
+def improved_fraction(results, step, label_base, label_model, metric):
+    """Fraction of units improved by label_model over label_base, as the notebook's
+    ``plot_model_metric_improvement``: per unit, the validation trials of all folds pooled, then
+    ``paper_data.improved_units`` (paired Wilcoxon over the pooled trials, BH-FDR over units, significant and better).
     """
     key = _METRIC_KEYS[metric]
-    flags = [improved_units(b[key], m[key], metric == "mse")
-             for b, m in zip(results[step][label_base], results[step][label_model])]
-    return float(np.concatenate(flags).mean())
+    base, model = (np.concatenate([np.asarray(f[key], float) for f in results[step][label]], axis=1)
+                   for label in (label_base, label_model))
+    return float(improved_units(base, model, metric == "mse").mean())
 
 
 def example_trial(datasets, trial):
@@ -335,11 +343,7 @@ def _exact_shap():
     explain = _cache("explain_step3")
 
     # Fold-0 train/valid trials, split exactly as in prepare_kfold_datasets
-    fold_rng = np.random.default_rng(SEED)
-    shuffled_idx = fold_rng.permutation(T)
-    fold_sizes = np.full(N_FOLDS, T // N_FOLDS)
-    fold_sizes[: T % N_FOLDS] += 1
-    fold_blocks = np.split(shuffled_idx, np.cumsum(fold_sizes)[:-1])
+    fold_blocks = fold_trial_indices(T)
     valid_idx, train_idx = fold_blocks[0], np.concatenate(fold_blocks[1:])
     x_bg, x_ex = x_raw[train_idx], x_raw[valid_idx]
     assert np.allclose(explain[1][:, 0], (x_ex[:, 0] - x_bg[:, 0].mean()) / (x_bg[:, 0].std() + 1e-8), atol=1e-4), \

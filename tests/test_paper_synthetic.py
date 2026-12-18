@@ -52,12 +52,33 @@ def test_fold_metric_zero_model_correlation_is_silent(results):
     assert values.shape == (10,)
 
 
-def test_improved_fraction_pools_folds_and_units(results):
-    folds = zip(results["step3"]["Baseline / Identity"], results["step3"]["Conditional / Identity"])
-    flags = np.concatenate([improved_units(b["r2"], m["r2"], False) for b, m in folds])
+def test_improved_fraction_pools_trials_over_folds(results):
+    pooled = [np.concatenate([np.asarray(f["r2"], float) for f in results["step3"][m]], axis=1)
+              for m in ("Baseline / Identity", "Conditional / Identity")]
     value = improved_fraction(results, "step3", "Baseline / Identity", "Conditional / Identity", "r2")
-    assert value == pytest.approx(flags.mean())
+    assert value == pytest.approx(improved_units(pooled[0], pooled[1], False).mean())
     assert 0 <= value <= 1
+
+
+def test_improved_fraction_pooled_definition_on_fake_results():
+    """4 folds x 3 trials: within one fold no unit can be significant (smallest exact two-sided P = 1/4), pooled over
+    the 12 trials units 0 and 1 are; unit 2 has no effect and unit 3 is worse, so the pooled fraction is 2 / 4."""
+    rng = np.random.default_rng(0)
+    base = rng.normal(0, 1, (4, 12))
+    model = base + np.array([[1.0], [1.0], [0.0], [-1.0]]) + rng.normal(0, 0.05, (4, 12))
+    model[2] = base[2] + rng.normal(0, 1, 12)
+    folds = [slice(k, k + 3) for k in range(0, 12, 3)]
+    fake = {"s": {"base": [{"r2": base[:, f]} for f in folds], "model": [{"r2": model[:, f]} for f in folds]}}
+    assert improved_fraction(fake, "s", "base", "model", "r2") == pytest.approx(0.5)
+    per_fold = [improved_units(base[:, f], model[:, f], False).mean() for f in folds]
+    assert per_fold == [0.0] * 4                                   # the per-fold definition would report 0
+
+
+def test_fold_trial_indices_partition():
+    from src.paper_synthetic import fold_trial_indices
+    blocks = fold_trial_indices(755)
+    assert len(blocks) == 10 and [len(b) for b in blocks] == [76] * 5 + [75] * 5
+    assert np.array_equal(np.sort(np.concatenate(blocks)), np.arange(755))
 
 
 def test_generate_all_counts_and_noise(prep, datasets):

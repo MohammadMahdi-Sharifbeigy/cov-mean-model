@@ -5209,8 +5209,10 @@ def synthetic_figure_data() -> dict:
 
     Keys: steps, models, bin_times; example {fold, trial, z: {step: (N, K)}}; tuning (paper_synthetic.tuning_maps);
     fold_correlation {step: {model: (10,)}}; improved {metric: {step: (M, M) fraction of units improved by the row
-    model over the column model, validation trials of all folds pooled; NaN diagonal}}; fold_means {metric: {step:
-    {model: (10,)}}} for pearson, pearson_pooled, r2, mse; pairwise_tests {metric: {step: _fold_pairwise_tests}};
+    model over the column model, paper_synthetic.improved_fraction; NaN diagonal}}; notebook_fold_means {metric:
+    {step: {model: (10,)}}} for pearson, pearson_pooled, r2, mse: the notebook's per-fold MEAN over all units (and
+    trials), deliberately not fold_metric's median, because the pairwise tests reproduce the notebook on it;
+    pairwise_tests {metric: {step: _fold_pairwise_tests}};
     attribution (ensemble); shared_fraction {step: {shared model: (10,)}}; covariance {step 4-6: (truth, learned)
     (N, N)}; bin_covariance (truth, learned) (K, K) of dataset 6; cov_parameters {step: {shared model: dict}};
     training {step: {model: {train, valid}}} (loss per epoch, fold 10)."""
@@ -5222,33 +5224,26 @@ def synthetic_figure_data() -> dict:
     results = ps.load_results()
     steps, models = ps.STEPS, ps.MODEL_LABELS
 
-    # the held-out example trial: k-fold split of prepare_kfold_datasets (as paper_synthetic._exact_shap)
-    T = len(prep["task_vars"])
-    fold_sizes = np.full(ps.N_FOLDS, T // ps.N_FOLDS)
-    fold_sizes[: T % ps.N_FOLDS] += 1
-    blocks = np.split(np.random.default_rng(ps.SEED).permutation(T), np.cumsum(fold_sizes)[:-1])
+    # the fold that holds the example trial out
+    blocks = ps.fold_trial_indices(len(prep["task_vars"]))
     trial = _SYNTH_EXAMPLE_TRIAL
     fold = next(k for k, b in enumerate(blocks) if trial in b)          # the fold that holds the trial out
 
-    # % of units improved, as plot_model_metric_improvement in the notebook (and R/export_stats.py): per unit, the
-    # validation trials of all 10 folds pooled, paired Wilcoxon, BH-FDR over units, significant and better
-    from src.paper_data import improved_units
-    keys = {"correlation": "corr", "r2": "r2", "mse": "mse"}
-    pooled_trials = {s: {m: {k: np.concatenate([np.asarray(f[key], float) for f in results[s][m]], axis=1)
-                             for k, key in keys.items()} for m in models} for s in steps}
+    # % of units improved (paper_synthetic.improved_fraction: the notebook's plot_model_metric_improvement)
     improved = {}
-    for metric in keys:
+    for metric in ("correlation", "r2", "mse"):
         improved[metric] = {}
         for s in steps:
             P = np.full((len(models), len(models)), np.nan)
             for i, better in enumerate(models):
                 for j, base in enumerate(models):
                     if i != j:
-                        P[i, j] = improved_units(pooled_trials[s][base][metric], pooled_trials[s][better][metric],
-                                                 metric == "mse").mean()
+                        P[i, j] = ps.improved_fraction(results, s, base, better, metric)
             improved[metric][s] = P
 
-    # fold means and pairwise tests on them, as notebook cells 104-105 (plot_statistics_heatmap)
+    # pairwise tests as the notebook's plot_statistics_heatmap calls: it pairs on a column named 'unit' that holds
+    # the FOLD index (df_units_all: one row per fold, np.nanmean(fm[...]) over all units and trials; pooled r:
+    # mean over units per fold, fold renamed to 'unit'), so every metric is tested on the 10 fold means
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN folds (Zero / Identity correlation)
         fold_means = {metric: {s: {m: np.array([np.nanmean(np.asarray(f[key], float)) for f in results[s][m]])
@@ -5279,7 +5274,7 @@ def synthetic_figure_data() -> dict:
         "example": {"fold": fold, "trial": trial, "z": ps.example_trial(datasets, trial)},
         "tuning": ps.tuning_maps(prep, datasets),
         "fold_correlation": {s: {m: ps.fold_metric(results, s, m) for m in models} for s in steps},
-        "improved": improved, "fold_means": fold_means, "pairwise_tests": pairwise_tests,
+        "improved": improved, "notebook_fold_means": fold_means, "pairwise_tests": pairwise_tests,
         "attribution": ps.attribution_recovery(ensemble=True),
         "shared_fraction": {s: {m: ps.shared_fraction(s, m) for m in _SYNTH_SHARED} for s in steps},
         "covariance": {s: ps.covariance_pair(s) for s in ("step4", "step5", "step6")},
@@ -5717,12 +5712,14 @@ def _supp_performance(synth: dict):
                      synth, synth["fold_correlation"], "Within-trial correlation\n(median over units,\nper fold)",
                      "a", 0.95, legend=True)
     _panel_fold_dots(fig, GridSpec(1, 6, figure=fig, left=0.11, right=0.985, top=0.36, bottom=0.08, wspace=0.15),
-                     synth, synth["fold_means"]["pearson_pooled"],
+                     synth, synth["notebook_fold_means"]["pearson_pooled"],
                      "Correlation across trials\n(pooled r, mean over\nunits, per fold)", "b", 0.45, legend=False)
     fig.text(0.11, 0.99, "One dot per validation fold, bar: median of the 10 folds", ha="left", va="top",
              fontsize=5.5, color="grey")
-    fig.text(0.11, 0.49, "Pooled r: per unit, observed and predicted activity pooled over all validation trials and "
-             "bins, so trial-to-trial changes in level count", ha="left", va="top", fontsize=5.5, color="grey")
+    fig.text(0.11, 0.5, "Pooled r: per unit, observed and predicted activity pooled over all validation trials and "
+             "bins, so trial-to-trial changes in level count.\nPer fold the mean over units (the value the pairwise "
+             "tests use), not the median of panel a.", ha="left", va="top", fontsize=5.5, color="grey",
+             linespacing=1.4)
     return fig
 
 
@@ -5777,6 +5774,9 @@ def _supp_pairwise(synth: dict):
     fig.text(0.17, 0.965, "Stars: Wilcoxon signed-rank test, Benjamini–Hochberg corrected within each matrix "
              "(* < 0.05, ** < 0.01, *** < 0.001); n.s.: not significant.", ha="left", va="top", fontsize=5.5,
              color="grey")
+    fig.text(0.17, 0.945, "Paired observations: the 10 folds. Value per fold: r across trials, each unit's r pooled "
+             "over trials and bins, averaged over units; R² and MSE, the mean over all units and trials.",
+             ha="left", va="top", fontsize=5.5, color="grey")
     return fig
 
 

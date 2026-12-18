@@ -203,7 +203,7 @@ def fake_synth(n_units=12, n_bins=21, n_trials=6, n_latents=4, seed=0):
         "example": {"fold": 9, "trial": 3, "z": {s: rng.normal(size=(N, K)) for s in SYNTH_STEPS}},
         "tuning": tuning,
         "fold_correlation": {s: {m: rng.uniform(0, 0.5, 10) for m in SYNTH_MODELS} for s in SYNTH_STEPS},
-        "improved": improved, "fold_means": fold_means, "pairwise_tests": pairwise_tests,
+        "improved": improved, "notebook_fold_means": fold_means, "pairwise_tests": pairwise_tests,
         "attribution": attribution,
         "shared_fraction": {s: {"Baseline / Shared": rng.uniform(0.01, 0.5, 10),
                                 "Conditional / Shared": np.full(10, 4e-15) if s in SYNTH_STEPS[:3]

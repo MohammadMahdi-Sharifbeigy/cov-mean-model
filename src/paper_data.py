@@ -7,6 +7,7 @@ from itertools import combinations
 from pathlib import Path
 
 import numpy as np
+from scipy.special import expit
 from scipy.stats import wilcoxon
 from statsmodels.stats.multitest import multipletests
 
@@ -81,15 +82,35 @@ def improved_units(trial_base, trial_model, lower_is_better):
     return multipletests(np.nan_to_num(p, nan=1.0), alpha=0.05, method="fdr_bh")[0] & np.array(better, bool)
 
 
-def shared_summary(state):
-    """Shared-covariance summary of one model state (port of proto_styles.shared_covariance and its summary lines)."""
-    lam = np.asarray(state["full_model.cov_model.lambda_matrix"].cpu().numpy(), float)
-    ls = np.logaddexp(0, state["full_model.cov_model.length_scales"].cpu().numpy())  # stable softplus
-    noise = 1 / (1 + np.exp(-state["full_model.cov_model.noise"].cpu().numpy()))
-    T, U, _ = lam.shape
+def cov_state(state):
+    """Shared-covariance parameters of a model state dict, float64: lambda (T, U, L), length-scales softplus(.) (L,)
+    in bins and noise variances sigmoid(.) (T, U)."""
+    def get(name):
+        return np.asarray(state[f"full_model.cov_model.{name}"].cpu().numpy(), float)
+    return get("lambda_matrix"), np.logaddexp(0, get("length_scales")), expit(get("noise"))   # stable softplus
+
+
+def shared_block(lam, ls):
+    """Shared block of the learned covariance, (T, U, T, U): sum over latents k of
+    lam[t, u, k] exp(-(t - s)^2 / (2 ls_k^2)) lam[s, v, k] (CovModel.build_component_covariance)."""
+    T = lam.shape[0]
     d = np.arange(T)[:, None] - np.arange(T)[None, :]
     kt = np.exp(-0.5 * (d[None] / ls[:, None, None]) ** 2)
-    block = np.einsum("tuk,kts,svk->tusv", lam, kt, lam)
+    return np.einsum("tuk,kts,svk->tusv", lam, kt, lam)
+
+
+def shared_variance_fraction(lam, noise):
+    """trace(shared) / (trace(shared) + sum(1 + noise)); the kernel is 1 on its diagonal, so trace(shared) is the sum
+    of the squared loadings."""
+    shared = (lam ** 2).sum()
+    return float(shared / (shared + (1.0 + noise).sum()))
+
+
+def shared_summary(state):
+    """Shared-covariance summary of one model state (port of proto_styles.shared_covariance and its summary lines)."""
+    lam, ls, noise = cov_state(state)
+    T, U, _ = lam.shape
+    block = shared_block(lam, ls)
     shared = block.reshape(T * U, T * U)
     independent = 1.0 + noise.reshape(-1)
     loading = np.sqrt((lam ** 2).sum(axis=(0, 1)))
@@ -99,7 +120,7 @@ def shared_summary(state):
     var = np.mean([np.diag(block[t, :, t, :]) + independent.reshape(T, U)[t] for t in range(T)], axis=0)
     corr = same_bin / np.sqrt(var[:, None] * var[None, :])
     np.fill_diagonal(corr, np.nan)
-    return {"fraction": float(np.trace(shared) / (np.trace(shared) + independent.sum())),
+    return {"fraction": shared_variance_fraction(lam, noise),
             "spectrum": np.cumsum(ev) / ev.sum(),
             "length_scales_s": ls[keep] * BIN_WIDTH, "loading_norm": loading[keep], "corr": corr}
 

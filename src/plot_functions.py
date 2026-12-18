@@ -5259,8 +5259,6 @@ def synthetic_figure_data() -> dict:
     attribution (ensemble); shared_fraction {step: {shared model: (10,)}}; covariance {step 4-6: (truth, learned)
     (N, N)}; bin_covariance (truth, learned) (K, K) of dataset 6; cov_parameters {step: {shared model: dict}};
     training {step: {model: {train, valid}}} (loss per epoch, fold 10)."""
-    import glob as _glob
-
     from src import paper_synthetic as ps
     prep = ps.prepare()
     datasets = ps.generate_all(prep)
@@ -5303,10 +5301,7 @@ def synthetic_figure_data() -> dict:
     for s in steps:
         training[s] = {}
         for m in models:
-            ckdir = (ps.ROOT / "checkpoints" / "synthetic" / s / m.replace(" ", "_").replace("/", "-")
-                     / f"fold_{ps.N_FOLDS - 1}" / "checkpoints")
-            best = sorted(_glob.glob(str(ckdir / "best-*.ckpt")))
-            cbs = torch.load(best[0] if best else ckdir / "last.ckpt", map_location="cpu",
+            cbs = torch.load(ps.checkpoint_path(s, m, ps.N_FOLDS - 1), map_location="cpu",
                              weights_only=False).get("callbacks", {})
             h = next((v["history"] for k, v in cbs.items() if "History" in k), {})
             training[s][m] = {"train": np.asarray(h.get("train_loss_epoch", []), float),

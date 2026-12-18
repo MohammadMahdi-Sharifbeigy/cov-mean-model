@@ -22,7 +22,7 @@ import scipy.io as sio
 import torch
 from scipy.stats import poisson
 
-from src.paper_data import improved_units
+from src.paper_data import cov_state, improved_units, shared_block, shared_variance_fraction
 from src.plot_functions import bin_averaged_unit_covariance, plot_spike_summary, task_tuning_map
 from src.synthethic import (generate_step1, generate_step2_poisson_binwise, generate_step3_glm_poisson,
                             generate_step4_random_latent_bias, generate_step5_data, generate_step6_kronecker_poisson,
@@ -230,31 +230,28 @@ def tuning_maps(prep, datasets):
     return out
 
 
-@functools.lru_cache(maxsize=None)
-def _cov_state(step, label, fold):
-    """Shared-covariance parameters of one fitted model: the checkpoint the notebook restores (cell 100):
-    the first ``best-*.ckpt`` in name order, else ``last.ckpt`` (``export_data.py:224-232``).
-
-    Returns lambda (K, N, L), length-scales softplus(.) (L,) and noise variances sigmoid(.) (K, N), as float64.
-    """
+def checkpoint_path(step, label, fold):
+    """The checkpoint of one fitted model that the notebook restores (cell 100): the first ``best-*.ckpt`` in name
+    order, else ``last.ckpt`` (``export_data.py:224-232``)."""
     ckdir = (ROOT / "checkpoints" / "synthetic" / step / label.replace(" ", "_").replace("/", "-")
              / f"fold_{fold}" / "checkpoints")
     best = sorted(glob.glob(str(ckdir / "best-*.ckpt")))
-    state = torch.load(best[0] if best else ckdir / "last.ckpt", map_location="cpu", weights_only=False)["state_dict"]
-    lam = state["full_model.cov_model.lambda_matrix"].double()
-    ls = torch.nn.functional.softplus(state["full_model.cov_model.length_scales"].double())
-    noise = torch.sigmoid(state["full_model.cov_model.noise"].double())
-    return lam.numpy(), ls.numpy(), noise.numpy()
+    return Path(best[0]) if best else ckdir / "last.ckpt"
+
+
+@functools.lru_cache(maxsize=None)
+def _cov_state(step, label, fold):
+    """Shared-covariance parameters of one fitted model (``paper_data.cov_state``): lambda (K, N, L), length-scales
+    softplus(.) (L,) and noise variances sigmoid(.) (K, N), as float64."""
+    state = torch.load(checkpoint_path(step, label, fold), map_location="cpu", weights_only=False)["state_dict"]
+    return cov_state(state)
 
 
 def _shared_covariance(step, label, fold):
-    """Shared block of the learned covariance, (K*N, K*N) in (bin, unit) order
-    (``CovModel.build_component_covariance``)."""
+    """Shared block of the learned covariance, (K*N, K*N) in (bin, unit) order (``paper_data.shared_block``)."""
     lam, ls, _ = _cov_state(step, label, fold)
     K, N, _ = lam.shape
-    d = np.arange(K)[None, :] - np.arange(K)[:, None]
-    kernel = np.exp(-0.5 * (d[None] / ls[:, None, None]) ** 2)
-    return np.einsum("tuk,kts,svk->tusv", lam, kernel, lam).reshape(K * N, K * N)
+    return shared_block(lam, ls).reshape(K * N, K * N)
 
 
 def _learned_covariance(step, label, fold):
@@ -300,16 +297,12 @@ def bin_covariance_pair(step, label):
 
 
 def shared_fraction(step, label):
-    """Learned shared variance as a fraction of the total, per fold (n_folds,).
-
-    Same definition as ``paper_data.shared_summary``: trace(shared) / (trace(shared) + sum(1 + noise)); the kernel is 1
-    on its diagonal, so trace(shared) = sum of the squared loadings.
-    """
+    """Learned shared variance as a fraction of the total, per fold (n_folds,): ``paper_data.shared_variance_fraction``,
+    the definition ``paper_data.shared_summary`` uses for the recorded sessions."""
     out = []
     for fold in range(N_FOLDS):
         lam, _, noise = _cov_state(step, label, fold)
-        shared = (lam ** 2).sum()
-        out.append(shared / (shared + (1.0 + noise).sum()))
+        out.append(shared_variance_fraction(lam, noise))
     return np.array(out)
 
 

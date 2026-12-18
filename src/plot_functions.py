@@ -5149,6 +5149,20 @@ _DATASET_CAPTION = ("Constant rate", "PSTH", "Task tuning", "Hidden variable", "
 _SYNTH_METRIC_NAME = {"correlation": "Correlation", "r2": "R²", "mse": "MSE"}
 _SYNTH_EXAMPLE_TRIAL = 0          # Fig. 1b trial, as RASTER_TRIAL in R/fig1_datasets.R
 _PAIRWISE_THRESHOLD = {"pearson": 0.015, "pearson_pooled": 0.015, "r2": 0.01, "mse": 0.01}  # plot_statistics_heatmap
+_PAIRWISE_ORDER = ("Zero / Identity", "Baseline / Identity", "Conditional / Identity", "Baseline / Shared",
+                   "Conditional / Shared")                        # identity models first, as the earlier supplement
+# Fig. 1e comparisons (model, reference) per dataset: the notebook's COMPARISON_CONFIG
+_SYNTH_COMPARISONS = {
+    "step1": (("Baseline / Identity", "Zero / Identity"),),
+    "step2": (("Baseline / Identity", "Zero / Identity"), ("Conditional / Identity", "Baseline / Identity")),
+    "step3": (("Conditional / Identity", "Baseline / Identity"), ("Conditional / Shared", "Conditional / Identity")),
+    "step4": (("Conditional / Shared", "Conditional / Identity"), ("Baseline / Shared", "Conditional / Identity"),
+              ("Conditional / Shared", "Baseline / Shared")),
+    "step5": (("Conditional / Shared", "Conditional / Identity"), ("Conditional / Shared", "Baseline / Shared")),
+    "step6": (("Conditional / Shared", "Conditional / Identity"), ("Conditional / Shared", "Baseline / Shared")),
+}
+# better / worse as the pairwise-test colours (coolwarm ends: red = first model better)
+_IMPROVED_COLOUR = {"better": "#B40426", "ns": "#DDDDDD", "worse": "#3B4CC0"}
 _COOLWARM_BLANK = mpl.colormaps["coolwarm"].with_extremes(bad="white")
 _WHITE_EDGE = [patheffects.withStroke(linewidth=1.6, foreground="white")]
 
@@ -5315,12 +5329,12 @@ def _map_axes(ax, t_ticks: bool) -> None:
 
 
 def figure_1(synth: dict):
-    """Fig. 1: the six synthetic datasets and recovery of the mean, 183 x 230 mm, panels a-f."""
+    """Fig. 1: the six synthetic datasets and recovery of the mean, 183 x 240 mm, panels a-f."""
     set_paper_style()
     steps, models = synth["steps"], synth["models"]
     t = synth["bin_times"]
     ext = (t[0] - 0.1, t[-1] + 0.1)
-    H = 230
+    H = 240
     fig = new_figure(183, H)
 
     def y(mm: float) -> float:                         # figure y of a distance from the top, in mm
@@ -5409,35 +5423,54 @@ def figure_1(synth: dict):
                      loc="lower left", bbox_to_anchor=(0, 1.2), ncol=6, columnspacing=1.0, handletextpad=0.1)
     _letter_at(axes_d[0], "d", 0.03, y(127))
 
-    # e: % of units improved (pooled over folds) for three contrasts and three metrics, one row each
-    contrasts = (("Baseline / Identity", "Conditional / Identity", "Conditional vs\nBaseline mean"),
-                 ("Baseline / Identity", "Baseline / Shared", "Shared vs identity\n(Baseline mean)"),
-                 ("Conditional / Identity", "Conditional / Shared", "Shared vs identity\n(Conditional mean)"))
-    metrics = ("correlation", "r2", "mse")
-    P = np.array([[100 * synth["improved"][m][s][models.index(better), models.index(base)] for s in steps]
-                  for base, better, _ in contrasts for m in metrics])                  # (9, datasets)
-    ax = fig.add_subplot(GridSpec(1, 1, figure=fig, left=0.2, right=0.42, top=y(183), bottom=y(222))[0, 0])
-    ax.imshow(P, cmap=_SEQUENTIAL, vmin=0, vmax=100, aspect="auto", interpolation="nearest")
-    for (r, c), val in np.ndenumerate(P):
-        ax.text(c, r, f"{val:.0f}", ha="center", va="center", fontsize=5, color="white" if val > 60 else "black")
-    for b in (2.5, 5.5):
-        ax.axhline(b, color="white", lw=2)
-    ax.set_xticks(range(len(steps)), [str(i + 1) for i in range(len(steps))])
-    ax.set_yticks(range(len(P)), [_SYNTH_METRIC_NAME[m] for _ in contrasts for m in metrics])
-    ax.tick_params(length=0)
-    for sp in ax.spines.values():
-        sp.set_visible(False)
-    ax.set_xlabel("Dataset")
-    for k, (_, better, label) in enumerate(contrasts):
-        colour = "black" if better == "Baseline / Shared" else _SYNTH_COLOUR[better]
-        ax.text(-0.27, 3 * k + 1, label, transform=mpl.transforms.blended_transform_factory(ax.transAxes, ax.transData),
-                ha="right", va="center", fontsize=5.5, color=tuple(0.8 * np.array(mpl.colors.to_rgb(colour))))
-    _colorbar(ax, "Units improved (%,\nFDR < 0.05; trials\nof all folds pooled)", ticks=[0, 50, 100])
-    _letter_at(ax, "e", 0.03, y(176))
+    # e: per-unit improvement for the notebook's comparisons (COMPARISON_CONFIG), R² and MSE: share of units
+    # significantly better, not significant, significantly worse (Wilcoxon over all held-out trials, BH-FDR)
+    comps = [(s, model, ref) for s, pairs in _SYNTH_COMPARISONS.items() for model, ref in pairs]
+    ypos, yy, prev = [], 0.0, None
+    for s, _, _ in comps:
+        yy += 1.0 + (0.6 if prev is not None and s != prev else 0.0)
+        ypos.append(yy)
+        prev = s
+    gs_e = GridSpec(1, 2, figure=fig, left=0.215, right=0.48, top=y(186), bottom=y(226), wspace=0.25)
+    axes_e = []
+    for k, metric in enumerate(("r2", "mse")):
+        ax = fig.add_subplot(gs_e[0, k])
+        style_b(ax)
+        for yv, (s, model, ref) in zip(ypos, comps):
+            i, j = models.index(model), models.index(ref)
+            better, worse = 100 * synth["improved"][metric][s][i, j], 100 * synth["improved"][metric][s][j, i]
+            for left, width, colour in ((0, better, _IMPROVED_COLOUR["better"]),
+                                        (better, 100 - better - worse, _IMPROVED_COLOUR["ns"]),
+                                        (100 - worse, worse, _IMPROVED_COLOUR["worse"])):
+                ax.barh(yv, width, left=left, height=0.8, color=colour, lw=0)
+            ax.text(2, yv, f"{better:.0f}", ha="left", va="center", fontsize=4.8,
+                    color="white" if better > 12 else "black")
+        ax.set_ylim(ypos[-1] + 0.7, ypos[0] - 0.7)
+        ax.set_xlim(0, 100)
+        ax.set_xticks([0, 50, 100])
+        ax.set_yticks(ypos, [f"{_SYNTH_SHORT[m]} vs {_SYNTH_SHORT[r]}" for _, m, r in comps] if k == 0 else [],
+                      fontsize=5)
+        ax.tick_params(axis="y", length=0)
+        ax.spines["left"].set_visible(False)
+        ax.set_title(_SYNTH_METRIC_NAME[metric], fontsize=6, pad=2, fontweight="bold")
+        axes_e.append(ax)
+    _center_xlabel(axes_e, "Units (%)", below_in=0.17)
+    to_fig = mpl.transforms.blended_transform_factory(fig.transFigure, axes_e[0].transData)
+    for s in _SYNTH_COMPARISONS:
+        rows = [yv for yv, c in zip(ypos, comps) if c[0] == s]
+        axes_e[0].text(0.03, np.mean(rows), _dataset_title(synth, s), transform=to_fig, ha="left", va="center",
+                       fontsize=5.5, fontweight="bold")
+    handles = [mpl.patches.Patch(color=_IMPROVED_COLOUR[k], label=n) for k, n in
+               (("better", "Significantly better"), ("ns", "Not significant"), ("worse", "Significantly worse"))]
+    fig.legend(handles=handles, loc="center left", bbox_to_anchor=(0.03, y(236)), ncol=3, columnspacing=1.0,
+               handlelength=1.0)
+    fig.text(0.03, y(180), "First model vs second, per unit: Wilcoxon over all held-out trials,\nBH-FDR over "
+             "units; number: % of units significantly better", ha="left", va="center", fontsize=5.5, color="grey")
+    _letter_at(axes_e[0], "e", 0.03, y(173))
 
     # f: attribution recovery, dataset 3: exact vs model mean |SHAP| maps and every SHAP value, one row per variable
-    gs_f = GridSpec(2, 2, figure=fig, left=0.565, right=0.79, top=y(183), bottom=y(222), wspace=0.15, hspace=0.45)
-    gs_fs = GridSpec(2, 1, figure=fig, left=0.885, right=0.985, top=y(183), bottom=y(222), hspace=0.45)
+    gs_f = GridSpec(2, 2, figure=fig, left=0.565, right=0.79, top=y(186), bottom=y(226), wspace=0.15, hspace=0.45)
+    gs_fs = GridSpec(2, 1, figure=fig, left=0.885, right=0.985, top=y(186), bottom=y(226), hspace=0.45)
     att = synth["attribution"]
     for r, v in enumerate(("tslp", "rew")):
         colour = CLASS[_VAR_CLASS[v]]
@@ -5463,7 +5496,7 @@ def figure_1(synth: dict):
                 _colorbar(ax, "Mean |SHAP|\n÷ exact max", ticks=[0, 0.5, 1], fmt="{:g}")
                 fig.axes[-1].yaxis.label.set_size(5)
         if r == 0:
-            _letter_at(first, "f", 0.535, y(176))
+            _letter_at(first, "f", 0.535, y(173))
         else:
             _center_xlabel([first, ax], "Time from press (s)", below_in=0.14)
         # every value as a 2-D histogram (log counts), as the earlier version: no overplotting
@@ -5483,7 +5516,7 @@ def figure_1(synth: dict):
             ax.set_xlabel("Exact SHAP")
         ax.set_title(f"R² = {att[v]['r2']:.2f}, slope = {att[v]['slope']:.2f}", fontsize=5, pad=2,
                      color=_class_text(_VAR_CLASS[v]))
-    fig.text(0.565, y(177), "Dataset 3, held-out trials of fold 1", ha="left", va="center", fontsize=5.5,
+    fig.text(0.565, y(180), "Dataset 3, held-out trials of fold 1", ha="left", va="center", fontsize=5.5,
              color="grey")
     return fig
 
@@ -5695,50 +5728,53 @@ def _supp_performance(synth: dict):
 
 def _supp_pairwise(synth: dict):
     """Supplementary: every pair of models compared on the 10 fold means, as the notebook's plot_statistics_heatmap,
-    for every dataset and metric. Lower triangle: row model vs column model."""
+    for every dataset and metric; layout of the earlier supp5_pairwise_tests_order_identity_first (identity models
+    first, lower triangle: row model vs column model, diagonal grey)."""
     steps, models = synth["steps"], synth["models"]
-    names = {"pearson": "Within-trial r", "pearson_pooled": "r across trials", "r2": "R²", "mse": "MSE"}
-    n = len(models)
-    fig = new_figure(183, 155)
-    gs = GridSpec(len(names), len(steps), figure=fig, left=0.15, right=0.9, top=0.88, bottom=0.15, wspace=0.08,
-                  hspace=0.08)
-    short = [_SYNTH_SHORT[m] for m in models]
+    names = {"pearson_pooled": "Correlation r\n(across trials)", "r2": "R²", "mse": "MSE"}
+    order = [models.index(m) for m in _PAIRWISE_ORDER]
+    n = len(order)
+    fig = new_figure(183, 150)
+    gs = GridSpec(len(names), len(steps), figure=fig, left=0.17, right=0.995, top=0.865, bottom=0.2, wspace=0.06,
+                  hspace=0.06)
+    diag = np.ma.masked_where(~np.eye(n, dtype=bool), np.ones((n, n)))
     for r, metric in enumerate(names):
         for i, s in enumerate(steps):
             ax = fig.add_subplot(gs[r, i])
             res = synth["pairwise_tests"][metric][s]
-            adv = np.asarray(res["advantage"], float)[1:, :-1]
-            lim = np.abs(adv).max() or 1.0
-            shown = np.where(np.tril(np.ones((n - 1, n - 1), bool)), adv / lim, np.nan)
-            ax.imshow(shown, cmap=_COOLWARM_BLANK, vmin=-1, vmax=1, interpolation="nearest")
-            for a in range(n - 1):
-                for b in range(a + 1):
-                    row, col = a + 1, b
-                    p = res["p_adj"][row, col]
-                    label = ("=" if res["nd"][row, col] else "n.s." if not np.isfinite(p) or p >= 0.05
+            adv = np.asarray(res["advantage"], float)[np.ix_(order, order)]
+            nd, p_adj = np.asarray(res["nd"])[np.ix_(order, order)], np.asarray(res["p_adj"])[np.ix_(order, order)]
+            lower = np.tril(np.ones((n, n), bool), k=-1)
+            lim = np.abs(adv[lower]).max() or 1.0
+            ax.imshow(np.where(lower, adv / lim, np.nan), cmap=_COOLWARM_BLANK, vmin=-1, vmax=1,
+                      interpolation="nearest")
+            ax.imshow(diag, cmap=mpl.colors.ListedColormap(["#D9D9D9"]), interpolation="nearest")
+            for a in range(n):
+                for b in range(a):
+                    p = p_adj[a, b]
+                    label = ("=" if nd[a, b] else "n.s." if not np.isfinite(p) or p >= 0.05
                              else "***" if p < 0.001 else "**" if p < 0.01 else "*")
                     ax.text(b, a, label, ha="center", va="center", fontsize=4.5)
-            ax.set_xticks(range(n - 1), short[:-1] if r == len(names) - 1 else [], rotation=90)
-            ax.set_yticks(range(n - 1), short[1:] if i == 0 else [])
+            ax.set_xticks(range(n), list(_PAIRWISE_ORDER) if r == len(names) - 1 else [], rotation=90, fontsize=4.8)
+            ax.set_yticks(range(n), list(_PAIRWISE_ORDER) if i == 0 else [], fontsize=4.8)
             ax.tick_params(length=0)
             for sp in ax.spines.values():
                 sp.set_visible(False)
             if r == 0:
                 ax.set_title(f"{_dataset_title(synth, s)}\n{_caption_lines(i)}", fontsize=5.5, pad=2)
-            if i == len(steps) - 1:
-                ax.text(1.06, 0.5, names[metric], transform=ax.transAxes, rotation=270, ha="left", va="center",
+            if i == 0:
+                ax.text(-0.95, 0.5, names[metric], transform=ax.transAxes, rotation=90, ha="center", va="center",
                         fontweight="bold")
-    cax = fig.add_axes([0.4, 0.035, 0.25, 0.012])
+    cax = fig.add_axes([0.42, 0.035, 0.3, 0.012])
     cb = fig.colorbar(mpl.cm.ScalarMappable(norm=mpl.colors.Normalize(-1, 1), cmap=_COOLWARM_BLANK), cax=cax,
                       orientation="horizontal", ticks=[-1, 0, 1])
     cb.ax.set_xticklabels(["column model\nbetter", "0", "row model\nbetter"])
     cb.outline.set_linewidth(0.4)
     cb.set_label("Advantage of the row model (scaled to the largest difference in each matrix)", labelpad=2)
     cb.ax.xaxis.set_label_position("top")
-    fig.text(0.15, 0.985, "Every pair of models compared on the 10 fold means (mean over units and trials). "
-             "=: difference below 0.015 for r or 0.01 for R² and MSE, not tested.", ha="left", va="top",
-             fontsize=5.5, color="grey")
-    fig.text(0.15, 0.965, "Stars: Wilcoxon signed-rank test over folds, Benjamini–Hochberg within each matrix "
+    fig.text(0.17, 0.985, "Every pair of models compared on the 10 cross-validation fold means. =: difference below "
+             "0.015 for r or 0.01 for R² and MSE, not tested.", ha="left", va="top", fontsize=5.5, color="grey")
+    fig.text(0.17, 0.965, "Stars: Wilcoxon signed-rank test, Benjamini–Hochberg corrected within each matrix "
              "(* < 0.05, ** < 0.01, *** < 0.001); n.s.: not significant.", ha="left", va="top", fontsize=5.5,
              color="grey")
     return fig

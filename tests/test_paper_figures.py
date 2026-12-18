@@ -160,6 +160,31 @@ def test_session_gallery_without_selectivity(fake_sessions):
     assert session_gallery(d, None) is not None
 
 
+def test_session_gallery_with_trials_adds_fig3_panels(fake_sessions):
+    from src.plot_functions import session_gallery
+    d = fake_sessions["Tony_0"]
+    without = session_gallery(d, None)
+    fig = session_gallery(d, fake_trials(d))
+    assert letters_of(without) == list("abcdef")
+    assert letters_of(fig) == list("abcdefgh")
+    assert len(fig.axes) == len(without.axes) + 1 + 4              # heatmap (colorbar is its inset), 3 histograms + P(switch)
+    assert fig.get_figheight() > without.get_figheight() and fig.get_figheight() * 25.4 <= 247
+    labels = [a.get_label() for a in fig.axes]
+    assert "fig3b" in labels
+    assert any(a.get_ylabel() == "P(switch box)" for a in fig.axes)
+    assert not any("Example session" in t for t in all_text(fig))     # the page is the session itself
+
+
+def test_session_gallery_with_trials_without_selectivity(fake_sessions):
+    from src.plot_functions import session_gallery
+    d = fake_sessions["Gin_0"]
+    d["selectivity"] = None
+    fig = session_gallery(d, fake_trials(d))
+    assert letters_of(fig) == list("abcdef")              # a-d, then the two trial panels as e and f
+    assert fig.get_figheight() * 25.4 <= 247
+    assert any(a.get_ylabel() == "P(switch box)" for a in fig.axes)
+
+
 SYNTH_STEPS = tuple(f"step{i}" for i in range(1, 7))
 SYNTH_MODELS = ("Zero / Identity", "Baseline / Identity", "Baseline / Shared", "Conditional / Identity",
                 "Conditional / Shared")

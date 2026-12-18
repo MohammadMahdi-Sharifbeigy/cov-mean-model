@@ -4995,8 +4995,9 @@ def _task_var(tr: dict, name: str) -> np.ndarray:
     return np.asarray(tr["task_vars"], float)[:, list(tr["task_var_names"]).index(name)]
 
 
-def _panel_press_heatmap(fig, ax, d: dict, tr: dict) -> None:
-    """Units x time heatmap of the trial-averaged rate, z-scored per unit, units sorted by peak time."""
+def _panel_press_heatmap(fig, ax, d: dict, tr: dict, title: str | None = None) -> None:
+    """Units x time heatmap of the trial-averaged rate, z-scored per unit, units sorted by peak time. The default
+    title names the session as Fig. 3's example."""
     rate = np.asarray(tr["spikes"], float).mean(axis=0) / BIN_WIDTH                   # (units, bins)
     sd = rate.std(axis=1, keepdims=True)
     z = (rate - rate.mean(axis=1, keepdims=True)) / np.where(sd > 0, sd, 1)
@@ -5013,13 +5014,15 @@ def _panel_press_heatmap(fig, ax, d: dict, tr: dict) -> None:
     ax.set_yticks([1, U])
     ax.set_xlabel("Time from press (s)")
     ax.set_ylabel("Unit (sorted by peak time)")
-    ax.set_title(f"Example session: {_session_title(d['name'])} ({U} units)", loc="left", fontweight="bold", pad=4)
+    if title is None:
+        title = f"Example session: {_session_title(d['name'])} ({U} units)"
+    ax.set_title(title, loc="left", fontweight="bold", pad=4)
     _colorbar(ax, "Rate (z-score)", ticks=[-np.floor(lim), 0, np.floor(lim)], fmt="{:.0f}")
 
 
 def _panel_task_variables(fig, cell, tr: dict) -> list:
     """Three task-variable distributions and P(switch) after rewarded vs unrewarded presses."""
-    sub = GridSpecFromSubplotSpec(1, 4, subplot_spec=cell, wspace=0.55, width_ratios=[1, 1, 1, 0.8])
+    sub = GridSpecFromSubplotSpec(1, 4, subplot_spec=cell, wspace=0.55, width_ratios=[1, 1, 1, 1.05])
     axes = []
     labels = {"tslp": "Time since last\npress (s)", "tunp": "Time until next\npress (s)", "rew_ratio": "Reward ratio\n"}
     for j, name in enumerate(("tslp", "tunp", "rew_ratio")):
@@ -5041,7 +5044,8 @@ def _panel_task_variables(fig, cell, tr: dict) -> list:
         ax.text(k, 0 if np.isnan(p) else p, "n/a" if np.isnan(p) else f"{p:.2f}", ha="center", va="bottom", fontsize=5)
         ax.text(k, -0.04, f"n = {int(mask.sum())}", ha="center", va="top", fontsize=5, color="grey",
                 transform=ax.get_xaxis_transform())
-    ax.set_xticks([0, 1], ["Rewarded", "Unrewarded"], fontsize=5)
+    ax.set_xticks([0, 1], ["Rewarded", "Not\nrewarded"], fontsize=5)
+    ax.set_xlim(-0.6, 1.6)
     ax.tick_params(axis="x", length=0, pad=9)
     ax.set_ylim(0, 1.1)
     ax.set_ylabel("P(switch box)")
@@ -5130,12 +5134,14 @@ def figure_3(data: dict, trials: dict, group: str, example: str | None = None):
 
 
 def session_gallery(d: dict, trials: dict | None):
-    """One page per session with the example panels of Figs 4-7: example traces and the two unit scatters, the
-    shared-correlation matrix and, when the session has selectivity results, the selectivity matrix and the SHAP
-    maps. `trials` is accepted for symmetry with figure_3 and not used yet."""
+    """One page per session with the single-session panels of Figs 3-7: example traces and the two unit scatters, the
+    shared-correlation matrix, the selectivity matrix and the SHAP maps when the session has selectivity results,
+    and, when its cleaned trials are exported (`trials` from load_trials, else None), the activity around the press
+    and the task variables of Fig. 3b-c."""
     set_paper_style()
     has_sel = d["selectivity"] is not None
-    height = 163 if has_sel else 113
+    base = 163 if has_sel else 113
+    height = base + (50 if trials is not None else 0)
     fig = new_figure(183, height)
 
     def frac(mm_from_top: float) -> float:
@@ -5170,6 +5176,17 @@ def session_gallery(d: dict, trials: dict | None):
         _letter_at(ax, "e", 0.31)
         cell = GridSpec(1, 1, figure=fig, left=0.075, right=0.915, top=frac(123), bottom=frac(150))[0, 0]
         _panel_shap_maps(fig, cell, d, letter_xy=(0.035, frac(110)), letter="f")
+    if trials is not None:
+        # Fig. 3b-c for this session: activity around the press, task variables and switching
+        first, second = ("g", "h") if has_sel else ("e", "f")
+        ax = fig.add_subplot(GridSpec(1, 1, figure=fig, left=0.085, right=0.29, top=frac(base + 10),
+                                      bottom=frac(base + 42))[0, 0])
+        _panel_press_heatmap(fig, ax, d, trials, title="Activity around the press")
+        _letter_at(ax, first, 0.035)
+        cell = GridSpec(1, 1, figure=fig, left=0.42, right=0.955, top=frac(base + 14), bottom=frac(base + 38))[0, 0]
+        axes = _panel_task_variables(fig, cell, trials)
+        axes[0].set_title("Task variables and switching", loc="left", fontweight="bold", pad=4)
+        _letter_at(axes[0], second, 0.375)
     return fig
 
 

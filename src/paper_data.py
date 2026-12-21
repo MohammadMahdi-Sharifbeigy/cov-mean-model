@@ -13,7 +13,7 @@ from statsmodels.stats.multitest import multipletests
 
 CACHE_ROOT = Path("cache/real-analysis")
 DERIVED_ROOT = Path("cache/paper-figures")
-EXCLUDED_SESSIONS = ("Tony_07Dec15_block1",)
+EXCLUDED_SESSIONS = () #("Tony_07Dec15_block1",)
 VARIABLES = ("x", "y", "d", "motion", "tunp", "tslp", "rew_ratio", "rew", "choice", "last_choice")
 TASK_VARIABLES = VARIABLES[-6:]
 CLASSES = {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import matplotlib.colors as mcolors
@@ -50,14 +51,22 @@ def save_figure(fig, file_name, file_path, ext=".png", transparent=False, **save
     file_path.mkdir(parents=True, exist_ok=True)
     dpi = savefig_kwargs.pop("dpi", 100)
 
-    fig.savefig(
-        file_path / f"{file_name}{ext}",
-        dpi=dpi,
-        bbox_inches="tight",
-        pad_inches=0.25,
-        transparent=transparent,
-        **savefig_kwargs,
-    )
+    # Windows can briefly refuse to open a file that another process (virus scanner, file watcher) is reading; retry a few times
+    for attempt in range(5):
+        try:
+            fig.savefig(
+                file_path / f"{file_name}{ext}",
+                dpi=dpi,
+                bbox_inches="tight",
+                pad_inches=0.25,
+                transparent=transparent,
+                **savefig_kwargs,
+            )
+            break
+        except OSError:
+            if attempt == 4:
+                raise
+            time.sleep(0.5 * (attempt + 1))
 
     plt.close(fig)
 
@@ -3142,6 +3151,7 @@ def plot_variable_selectivity_matrix(
     filename,
     filepath,
     show=False,
+    unit_labels=True,
 ):
     unit_scores = np.nanmean(variable_selectivity, axis=0)
     sort_idx = np.argsort(-unit_scores)
@@ -3151,7 +3161,9 @@ def plot_variable_selectivity_matrix(
     vmin = np.nanmin(sorted_matrix)
     vmax = np.nanmax(sorted_matrix)
     n_vars, n_units = sorted_matrix.shape
-    fig, ax = plt.subplots(1, 1, figsize=(max(8, 0.15 * n_units), 4), layout="constrained")
+    # unit_labels=False (pooled sessions): no tick per unit and a capped width
+    width = max(8, 0.15 * n_units) if unit_labels else min(max(8, 0.02 * n_units), 20)
+    fig, ax = plt.subplots(1, 1, figsize=(width, 4), layout="constrained")
     row_height = 0.7
     row_gap = 0.3
     for row_idx, color in enumerate(variable_colors):
@@ -3180,13 +3192,16 @@ def plot_variable_selectivity_matrix(
                 )
             )
     row_positions = [i * (row_height + row_gap) for i in range(n_vars)]
-    ax.set_xticks(np.arange(n_units))
-    ax.set_xticklabels(sorted_unit_names, rotation=90, fontsize=7)
+    if unit_labels:
+        ax.set_xticks(np.arange(n_units))
+        ax.set_xticklabels(sorted_unit_names, rotation=90, fontsize=7)
+    else:
+        ax.set_xticks([])
     ax.set_yticks(row_positions)
     ax.set_yticklabels(variable_names, fontsize=9)
     ax.set_xlim(-0.5, n_units - 0.5)
     ax.set_ylim(-row_gap, (n_vars - 1) * (row_height + row_gap) + row_height + row_gap)
-    ax.set_xlabel("Units")
+    ax.set_xlabel("Units" if unit_labels else f"Units (n = {n_units}, sorted by mean selectivity)")
     ax.set_ylabel("Variables")
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -3206,6 +3221,7 @@ def plot_class_selectivity_matrix(
     filename,
     filepath,
     show=False,
+    unit_labels=True,
 ):
     unit_scores = np.nanmean(class_selectivity, axis=0)
     sort_idx = np.argsort(-unit_scores)
@@ -3213,7 +3229,9 @@ def plot_class_selectivity_matrix(
     sorted_significant = significant[:, sort_idx]
     sorted_unit_names = unit_names[sort_idx]
     n_classes, n_units = sorted_matrix.shape
-    fig, ax = plt.subplots(1, 1, figsize=(max(8, 0.15 * n_units), 4), layout="constrained")
+    # unit_labels=False (pooled sessions): no tick per unit and a capped width
+    width = max(8, 0.15 * n_units) if unit_labels else min(max(8, 0.02 * n_units), 20)
+    fig, ax = plt.subplots(1, 1, figsize=(width, 4), layout="constrained")
     row_height = 0.7
     row_gap = 0.3
     for row_idx, color in enumerate(class_colors):
@@ -3231,13 +3249,16 @@ def plot_class_selectivity_matrix(
                 )
             )
     row_positions = [i * (row_height + row_gap) for i in range(n_classes)]
-    ax.set_xticks(np.arange(n_units))
-    ax.set_xticklabels(sorted_unit_names, rotation=90, fontsize=7)
+    if unit_labels:
+        ax.set_xticks(np.arange(n_units))
+        ax.set_xticklabels(sorted_unit_names, rotation=90, fontsize=7)
+    else:
+        ax.set_xticks([])
     ax.set_yticks(row_positions)
     ax.set_yticklabels([c.replace("_", " ").title() for c in class_names], fontsize=9)
     ax.set_xlim(-0.5, n_units - 0.5)
     ax.set_ylim(-row_gap, (n_classes - 1) * (row_height + row_gap) + row_height + row_gap)
-    ax.set_xlabel("Units")
+    ax.set_xlabel("Units" if unit_labels else f"Units (n = {n_units}, sorted by mean selectivity)")
     ax.set_ylabel("Classes")
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)

@@ -887,6 +887,114 @@ def compute_group_influence_matrix(
 
     return correlation_matrix, r2_matrix, mse_matrix
 
+
+def condition_on_groups(cov, Y, mean, unit_groups, group_names, baseline="mean"):
+    """Conditional-mean predictions of every target group from every source group, as predict_loader_group_conditionings,
+    for a covariance that is the same for all trials (the functional-group covariance does not depend on the inputs).
+
+    One regression per (bin, target unit, conditioning set) is solved once and applied to all trials. `cov` is the
+    (bins * units)^2 covariance in (bin, unit) order; `Y` and `mean` are (trials, bins, units) in model space. Conditioning
+    uses the other units of the same bin. baseline "mean": the baseline is the mean and a source conditions on its own
+    units; "within": the baseline conditions on the other units of the target group, a source on target and source group.
+    Returns ({target: (trials, bins, n_target)}, {(target, source): (trials, bins, n_target)})."""
+    cov, Y, mean = (np.asarray(a, dtype=np.float64) for a in (cov, Y, mean))
+    n_trials, n_bins, n_units = Y.shape
+    unit_groups = np.asarray(unit_groups)
+    idx = {g: np.where(unit_groups == g)[0] for g in group_names}
+    if baseline not in ("mean", "within"):
+        raise ValueError(f"Baseline is not supported: {baseline}")
+    residual = Y - mean
+
+    def predict(b, i, S):
+        S = S[S != i]
+        if S.size == 0:
+            return mean[:, b, i]
+        fS = b * n_units + S
+        w = np.linalg.solve(cov[np.ix_(fS, fS)], cov[fS, b * n_units + i])
+        return mean[:, b, i] + residual[:, b, S] @ w
+
+    base = {g: mean[:, :, idx[g]].copy() for g in group_names}
+    model = {(t, s): mean[:, :, idx[t]].copy() for t in group_names for s in group_names}
+    for b in range(n_bins):
+        for t in group_names:
+            for k, i in enumerate(idx[t]):
+                if baseline == "within":
+                    base[t][:, b, k] = predict(b, i, idx[t])
+                for s in group_names:
+                    S = np.union1d(idx[t], idx[s]) if baseline == "within" else idx[s]
+                    model[t, s][:, b, k] = predict(b, i, S)
+    return base, model
+
+
+def predict_loader_group_conditionings_fast(Conf, lit_model, loader, Y_mean, group_names, baseline="mean"):
+    """Same outputs as predict_loader_group_conditionings (counts per bin, after the inverse Anscombe transform), computed
+    with condition_on_groups: the functional-group covariance is the same for every trial, so each regression is solved once."""
+    device = Conf.device
+    lit_model = lit_model.to(device)
+    lit_model.eval()
+    anscombe = Anscombe()
+    Y_mean = torch.as_tensor(Y_mean, dtype=torch.float32).cpu().mean(dim=0, keepdim=True)   # Y_mean may be on the GPU
+    ys, means, cov = [], [], None
+    with torch.inference_mode():
+        for x, y in loader:
+            x = tuple(t.to(device, non_blocking=True) for t in x)
+            mean, L = lit_model(x)
+            if cov is None:
+                cov = (L[0] @ L[0].T).double().cpu().numpy()
+            ys.append(y.cpu())
+            means.append(mean.cpu())
+    y, mean = torch.cat(ys), torch.cat(means)
+    unit_groups = np.asarray(Conf.data.unit_groups)
+    base, model = condition_on_groups(cov, y.numpy(), mean.numpy(), unit_groups, group_names, baseline)
+    idx = {g: np.where(unit_groups == g)[0] for g in group_names}
+
+    def counts(values, g):
+        return anscombe.inv(torch.as_tensor(values, dtype=torch.float32) + Y_mean[:, :, idx[g]]).numpy()
+
+    Y = {g: counts(y.numpy()[:, :, idx[g]], g) for g in group_names}
+    Y_hat_baseline = {g: counts(base[g], g) for g in group_names}
+    Y_hat_model = {(t, s): counts(model[t, s], t) for t in group_names for s in group_names}
+    return Y, Y_hat_baseline, Y_hat_model
+
+
+def group_trial_metrics(Y, Y_hat_baseline, Y_hat_model, group_names):
+    """Trial-level (correlation, R^2, MSE) arrays (units x trials) of every target group: the baseline per target and the
+    model per (target, source)."""
+    def metrics(y, y_hat):
+        n_trials, _, n_units = y.shape          # an empty group still gives (0, trials) arrays, so folds can be joined
+        return tuple(np.asarray(m, dtype=float).reshape(n_units, n_trials) for m in compute_group_metrics(y, y_hat))
+
+    baseline = {t: metrics(Y[t], Y_hat_baseline[t]) for t in group_names}
+    model = {(t, s): metrics(Y[t], Y_hat_model[t, s]) for t in group_names for s in group_names}
+    return baseline, model
+
+
+def group_influence_from_trial_metrics(baseline_metrics, model_metrics, group_names, alpha=0.05):
+    """Units of each target group improved by conditioning on each source group, from the trial-level metrics of all folds.
+
+    The test is the notebook's (paper_data.improved_units, as plot_model_metric_improvement): a paired Wilcoxon over trials
+    per unit, BH-FDR over the units of the target group, improved = significant and better on average (MSE lower is better).
+    Returns ({metric: {(target, source): bool array over target units}}, {metric: (groups, groups) fraction improved;
+    NaN where the target group has no units})."""
+    from src.paper_data import improved_units
+
+    n = len(group_names)
+    flags, matrices = {}, {}
+    for m, metric in enumerate(("correlation", "r2", "mse")):
+        flags[metric], matrices[metric] = {}, np.full((n, n), np.nan)
+        for ti, t in enumerate(group_names):
+            base = np.asarray(baseline_metrics[t][m], dtype=float)
+            for si, s in enumerate(group_names):
+                model = np.asarray(model_metrics[t, s][m], dtype=float)
+                if base.shape[0] == 0:
+                    flags[metric][t, s] = np.zeros(0, dtype=bool)
+                    continue
+                f = improved_units(list(base), list(model), lower_is_better=metric == "mse")
+                flags[metric][t, s] = f
+                matrices[metric][ti, si] = f.mean()
+    return flags, matrices
+
+
 class EpochProgressBar(L.Callback):
     def __init__(self, max_epochs, model_name):
         super().__init__()

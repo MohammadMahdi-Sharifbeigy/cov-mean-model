@@ -1,0 +1,25 @@
+group,class combination,n_units,fraction
+all-sessions,reward_prediction only,103,0.09163701067615658
+all-sessions,reward_outcome only,55,0.04893238434163701
+all-sessions,action_planning only,66,0.05871886120996441
+all-sessions,reward_prediction + reward_outcome only,29,0.025800711743772242
+all-sessions,reward_prediction + action_planning only,70,0.06227758007117438
+all-sessions,reward_outcome + action_planning only,20,0.017793594306049824
+all-sessions,all three,51,0.045373665480427046
+all-sessions,none,730,0.6494661921708185
+tony-sessions,reward_prediction only,81,0.09484777517564402
+tony-sessions,reward_outcome only,47,0.05503512880562061
+tony-sessions,action_planning only,58,0.06791569086651054
+tony-sessions,reward_prediction + reward_outcome only,27,0.03161592505854801
+tony-sessions,reward_prediction + action_planning only,78,0.09133489461358314
+tony-sessions,reward_outcome + action_planning only,19,0.02224824355971897
+tony-sessions,all three,37,0.04332552693208431
+tony-sessions,none,507,0.5936768149882904
+gin-sessions,reward_prediction only,11,0.040740740740740744
+gin-sessions,reward_outcome only,43,0.15925925925925927
+gin-sessions,action_planning only,10,0.037037037037037035
+gin-sessions,reward_prediction + reward_outcome only,42,0.15555555555555556
+gin-sessions,reward_prediction + action_planning only,1,0.003703703703703704
+gin-sessions,reward_outcome + action_planning only,12,0.044444444444444446
+gin-sessions,all three,59,0.21851851851851853
+gin-sessions,none,92,0.34074074074074073

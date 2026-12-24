@@ -377,6 +377,20 @@ def test_figure_7_threshold_from_sessions(fake_sessions):
         figure_7(fake_sessions, "all", example="Tony_0")
 
 
+def test_figure_7_and_matrix_with_the_monkey_knee(fake_sessions):
+    from src.plot_functions import figure_7, session_gallery
+    knees = {"Tony": np.linspace(2, 11, 10), "Gin": np.linspace(1.5, 6, 10)}
+    for d in fake_sessions.values():
+        d["selectivity"].update(min_effect="knee", min_effect_by_variable=knees[d["monkey"]])
+    fig = figure_7(fake_sessions, "all", example="Tony_0")
+    level = lambda v: any(len(l.get_ydata()) and np.all(np.asarray(l.get_ydata(), float) == v) for a in fig.axes for l in a.lines)
+    assert all(level(knees[m][i]) for m in knees for i in range(4, 10))       # 7b: a line per variable and monkey
+    assert any("threshold (knee)" in t for t in all_text(fig))
+    e = next(a for a in fig.axes if a.get_title(loc="left").startswith("Example session"))
+    assert e.images[-1].get_clim()[0] == 2.0                                  # 7e scale starts at the lowest threshold
+    session_gallery(fake_sessions["Gin_1"], None)
+
+
 def _overlaps(boxes):
     return [(a, b) for i, (a, ba) in enumerate(boxes) for b, bb in boxes[i + 1:] if ba.overlaps(bb)]
 

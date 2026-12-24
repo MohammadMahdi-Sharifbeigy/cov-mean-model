@@ -3877,7 +3877,8 @@ def plot_variable_selectivity_ranked(
     show=False,
 ):
     """Ranked null-standardized selectivity (weakest to strongest unit): faint before the first significant unit, solid after.
-    With `knee` (see find_knee) the two fitted lines and the knee are drawn; `min_effect` is drawn as a dotted line."""
+    With `knee` (see find_knee) the two fitted lines and the knee are drawn; `min_effect` is drawn as a dotted line. With
+    several thresholds (`min_effect` a dict {monkey: threshold}) every significant unit is a tick on the faint curve, and each line is named."""
     effect = np.asarray(variable_selectivity, dtype=float)
     significant = np.asarray(significant, dtype=bool)
     order = np.argsort(effect)
@@ -3885,9 +3886,18 @@ def plot_variable_selectivity_ranked(
     x = np.arange(1, len(y) + 1)
     split = int(np.argmax(sig)) if sig.any() else len(sig) - 1
     fig, ax = plt.subplots(1, 1, figsize=(4.4, 4), layout="constrained")
-    ax.plot(x[: split + 1], y[: split + 1], color=color, linewidth=2.5, alpha=0.3)
-    ax.plot(x[split:], y[split:], color=color, linewidth=2.5, alpha=1.0)
-    if min_effect is not None:
+    if isinstance(min_effect, dict):
+        ax.plot(x, y, color=color, linewidth=2.5, alpha=0.3)
+        ax.scatter(x[sig], y[sig], color=color, marker="|", s=70, linewidths=0.5)
+        for name, value in min_effect.items():
+            if np.isfinite(value):
+                ax.axhline(value, color="grey", linewidth=0.8, linestyle=":")
+                ax.annotate(f"{name} {value:.2f}", (0.01, value), xycoords=("axes fraction", "data"), textcoords="offset points",
+                            xytext=(0, 1.5), fontsize=7, color="dimgrey")
+    else:
+        ax.plot(x[: split + 1], y[: split + 1], color=color, linewidth=2.5, alpha=0.3)
+        ax.plot(x[split:], y[split:], color=color, linewidth=2.5, alpha=1.0)
+    if min_effect is not None and not isinstance(min_effect, dict):
         ax.axhline(min_effect, color="grey", linewidth=0.8, linestyle=":")
     if knee is not None:
         k = knee["rank"]
@@ -4845,6 +4855,8 @@ def _panel_selectivity_matrix(ax, d: dict) -> None:
     panel_matrix(ax, eff[:, order], cmap=_SEQUENTIAL, symmetric=False, grey_mask=~sig[:, order])
     ax.set_aspect("auto")
     threshold = d["selectivity"]["min_effect"]          # coloured (significant) cells are at least this
+    if threshold == "knee":
+        threshold = float(np.min(d["selectivity"]["min_effect_by_variable"]))
     top = max(np.percentile(eff[sig], 99) if sig.any() else threshold, threshold + 1)
     ax.images[-1].set_clim(threshold, top)
     ax.set_yticks(range(len(_ROW_NAME)), _ROW_NAME, fontsize=5)
@@ -4852,7 +4864,7 @@ def _panel_selectivity_matrix(ax, d: dict) -> None:
         lab.set_color(_class_text(cls))
     ax.tick_params(length=0)
     ax.set_xlabel(f"Unit ({sig.shape[1]}), sorted by class selectivity")
-    _colorbar(ax, "Standardized\neffect", ticks=[threshold, round(top)], fmt="{:g}")
+    _colorbar(ax, "Standardized\neffect", ticks=[threshold, int(top)], fmt="{:.3g}")
 
 
 def figure_6(data: dict, group: str, example: str | None = None):
@@ -4964,7 +4976,7 @@ def figure_7(data: dict, group: str, example: str | None = None):
         by_threshold.setdefault(d["selectivity"]["min_effect"], []).append(d["name"])
     if len(by_threshold) > 1:
         raise ValueError("Sessions disagree on the selectivity threshold min_effect (selectivity/thresholds.pkl): "
-                         + "; ".join(f"{v:g} in {', '.join(n)}" for v, n in by_threshold.items()))
+                         + "; ".join(f"{v} in {', '.join(n)}" for v, n in by_threshold.items()))
     threshold = next(iter(by_threshold))
 
     # a: % selective units per variable, grouped by class; session dots and the pooled line
@@ -5024,7 +5036,12 @@ def figure_7(data: dict, group: str, example: str | None = None):
             ax.plot(frac, e, color=MONKEY[d["monkey"]], lw=0.4, alpha=0.6)
             ranked.append(np.interp(grid, frac, e))
         ax.plot(grid, np.mean(ranked, axis=0), color="black", lw=1.2)
-        ax.axhline(threshold, color="black", lw=0.5, ls=(0, (2, 2)))
+        if threshold == "knee":                               # the knee of every monkey, in its colour
+            for m, t in {d["monkey"]: d["selectivity"]["min_effect_by_variable"][i] for d in sessions}.items():
+                if np.isfinite(t):
+                    ax.axhline(t, color=MONKEY[m], lw=0.7, ls=(0, (2, 2)), zorder=3)
+        else:
+            ax.axhline(threshold, color="black", lw=0.5, ls=(0, (2, 2)))
         ax.set_title(_VAR_NAME[v], fontsize=5.5, pad=2, color=_class_text(_VAR_CLASS[v]))
         ax.set_xticks([0, 0.5, 1], ["0", "0.5", "1"] if j >= 3 else [])
         ax.set_xlim(0, 1)
@@ -5039,7 +5056,7 @@ def figure_7(data: dict, group: str, example: str | None = None):
     axes_b[2].legend(handles=[Line2D([], [], color=MONKEY[m], lw=0.6, label=f"{m} session")
                               for m in dict.fromkeys(monkeys)]
                      + [Line2D([], [], color="black", lw=1.2, label="mean"),
-                        Line2D([], [], color="black", lw=0.5, ls=(0, (2, 2)), label=f"threshold ({threshold:g})")],
+                        Line2D([], [], color="black", lw=0.5, ls=(0, (2, 2)), label="threshold (knee)" if threshold == "knee" else f"threshold ({threshold:g})")],
                      loc="upper right", fontsize=4.8, handlelength=1.4, labelspacing=0.2)
 
     # c: session x variable matrix of % selective; grey: no selective unit in that session

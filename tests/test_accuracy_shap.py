@@ -42,6 +42,56 @@ def test_unit_accuracy_and_shap_skips_sessions_without_selectivity(tmp_path):
     assert set(unit_accuracy_and_shap(root=tmp_path).session) == {"Tony_02Dec15_block1"}
 
 
+def test_none_units_for_another_threshold(tmp_path):
+    folder = tmp_path / "Gin_01Sep15_block1"
+    make_session(tmp_path, folder.name, selectivity=True)
+    effect, q = np.zeros((10, U)), np.zeros((10, U))
+    effect[7] = [2.9, 3.0, 4.0, 5.0, 9.0, 0.0]                           # reward
+    q[7, 4] = 0.2                                                        # large effect, FDR test not passed
+    effect[0, 5] = 20                                                    # movement (x) alone is still "none"
+    _dump(folder / "selectivity" / "variable_selectivity_standardized_null.pkl", effect)
+    _dump(folder / "selectivity" / "variable_selectivity_q.pkl", q)
+    _dump(folder / "selectivity" / "class_selectivity_significant.pkl", np.ones((4, U), bool))
+    none = lambda m: unit_accuracy_and_shap(root=tmp_path, min_effect=m).none.tolist()
+    assert none(3) == [True, False, False, False, True, True]
+    assert none(4) == [True, True, False, False, True, True]
+    assert none(None) == [False] * U                                     # default: the saved classes
+
+
+def knee_effects():
+    """Ranked curves with a clear knee, on another scale for each monkey; the last Gin variable has no knee."""
+    rng = np.random.default_rng(0)
+    curve = lambda scale: scale * np.r_[np.linspace(0, 1, 30), np.linspace(1.5, 10, 10)]
+    tony, gin = rng.permutation(curve(3)), rng.permutation(curve(1))
+    return {"Tony_A": np.array([tony[:20], tony[:20]]), "Tony_B": np.array([tony[20:], tony[20:]]),
+            "Gin_A": np.array([gin, np.linspace(0, 1, 40)])}
+
+
+def test_selectivity_thresholds_number_and_monkey_knee():
+    from src.helper_functions import find_knee, selectivity_thresholds
+    effects = knee_effects()
+    assert all(t.tolist() == [4, 4] for t in selectivity_thresholds(effects, 4).values())
+    t = selectivity_thresholds(effects, "knee")
+    tony = find_knee(np.concatenate([effects["Tony_A"][0], effects["Tony_B"][0]]))["effect"]
+    assert t["Tony_A"].tolist() == t["Tony_B"].tolist() == [tony, tony]      # the pooled knee of the monkey, not of the session
+    assert t["Gin_A"][0] == find_knee(effects["Gin_A"][0])["effect"] < tony
+    assert t["Gin_A"][1] == np.inf                                            # no knee: nothing is selective
+
+
+def test_none_units_with_the_monkey_knee(tmp_path):
+    from src.helper_functions import selectivity_thresholds
+    names, rng = ["Tony_02Dec15_block1", "Tony_04Dec15_block1", "Gin_01Sep15_block1"], np.random.default_rng(1)
+    effects = {}
+    for i, name in enumerate(names):
+        make_session(tmp_path, name, selectivity=True)
+        effects[name] = rng.exponential(2 + i, (10, U))
+        _dump(tmp_path / name / "selectivity" / "variable_selectivity_standardized_null.pkl", effects[name])
+        _dump(tmp_path / name / "selectivity" / "variable_selectivity_q.pkl", np.zeros((10, U)))
+    units = unit_accuracy_and_shap(root=tmp_path, min_effect="knee")
+    for name, t in selectivity_thresholds(effects, "knee").items():
+        assert units[units.session == name].none.tolist() == (~(effects[name] >= t[:, None])[4:].any(0)).tolist()
+
+
 def fake_units():
     """Two Tony sessions and one Gin session; the measures rise with shap_sum inside every session."""
     rng = np.random.default_rng(0)

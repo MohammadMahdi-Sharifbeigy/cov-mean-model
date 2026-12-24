@@ -1,0 +1,837 @@
+Tony_02Dec15_block1
+reward_prediction only: 2
+reward_outcome only: 34
+action_planning only: 0
+reward_prediction + reward_outcome only: 9
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 8
+
+reward_prediction and reward_outcome
+reward_prediction only: 2
+reward_outcome only: 34
+reward_prediction + reward_outcome: 9
+none: 8
+
+reward_prediction and action_planning
+reward_prediction only: 11
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 42
+
+reward_outcome and action_planning
+reward_outcome only: 43
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 10
+Tony_02Dec15_block3
+reward_prediction only: 0
+reward_outcome only: 37
+action_planning only: 0
+reward_prediction + reward_outcome only: 0
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 5
+all three: 2
+none: 4
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 42
+reward_prediction + reward_outcome: 2
+none: 4
+
+reward_prediction and action_planning
+reward_prediction only: 0
+action_planning only: 5
+reward_prediction + action_planning: 2
+none: 41
+
+reward_outcome and action_planning
+reward_outcome only: 37
+action_planning only: 0
+reward_outcome + action_planning: 7
+none: 4
+Tony_04Dec15_block1
+reward_prediction only: 2
+reward_outcome only: 4
+action_planning only: 0
+reward_prediction + reward_outcome only: 14
+reward_prediction + action_planning only: 3
+reward_outcome + action_planning only: 1
+all three: 18
+none: 1
+
+reward_prediction and reward_outcome
+reward_prediction only: 5
+reward_outcome only: 5
+reward_prediction + reward_outcome: 32
+none: 1
+
+reward_prediction and action_planning
+reward_prediction only: 16
+action_planning only: 1
+reward_prediction + action_planning: 21
+none: 5
+
+reward_outcome and action_planning
+reward_outcome only: 18
+action_planning only: 3
+reward_outcome + action_planning: 19
+none: 3
+Tony_04Dec15_block3
+reward_prediction only: 0
+reward_outcome only: 21
+action_planning only: 0
+reward_prediction + reward_outcome only: 11
+reward_prediction + action_planning only: 2
+reward_outcome + action_planning only: 0
+all three: 19
+none: 1
+
+reward_prediction and reward_outcome
+reward_prediction only: 2
+reward_outcome only: 21
+reward_prediction + reward_outcome: 30
+none: 1
+
+reward_prediction and action_planning
+reward_prediction only: 11
+action_planning only: 0
+reward_prediction + action_planning: 21
+none: 22
+
+reward_outcome and action_planning
+reward_outcome only: 32
+action_planning only: 2
+reward_outcome + action_planning: 19
+none: 1
+Tony_07Dec15_block1
+reward_prediction only: 0
+reward_outcome only: 0
+action_planning only: 4
+reward_prediction + reward_outcome only: 2
+reward_prediction + action_planning only: 1
+reward_outcome + action_planning only: 4
+all three: 0
+none: 0
+
+reward_prediction and reward_outcome
+reward_prediction only: 1
+reward_outcome only: 4
+reward_prediction + reward_outcome: 2
+none: 4
+
+reward_prediction and action_planning
+reward_prediction only: 2
+action_planning only: 8
+reward_prediction + action_planning: 1
+none: 0
+
+reward_outcome and action_planning
+reward_outcome only: 2
+action_planning only: 5
+reward_outcome + action_planning: 4
+none: 0
+Tony_09Dec15_block1
+reward_prediction only: 6
+reward_outcome only: 11
+action_planning only: 2
+reward_prediction + reward_outcome only: 20
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 2
+all three: 3
+none: 3
+
+reward_prediction and reward_outcome
+reward_prediction only: 6
+reward_outcome only: 13
+reward_prediction + reward_outcome: 23
+none: 5
+
+reward_prediction and action_planning
+reward_prediction only: 26
+action_planning only: 4
+reward_prediction + action_planning: 3
+none: 14
+
+reward_outcome and action_planning
+reward_outcome only: 31
+action_planning only: 2
+reward_outcome + action_planning: 5
+none: 9
+Tony_14Dec15_block1
+reward_prediction only: 0
+reward_outcome only: 14
+action_planning only: 0
+reward_prediction + reward_outcome only: 3
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 7
+all three: 17
+none: 2
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 21
+reward_prediction + reward_outcome: 20
+none: 2
+
+reward_prediction and action_planning
+reward_prediction only: 3
+action_planning only: 7
+reward_prediction + action_planning: 17
+none: 16
+
+reward_outcome and action_planning
+reward_outcome only: 17
+action_planning only: 0
+reward_outcome + action_planning: 24
+none: 2
+Tony_16Dec15_block1
+reward_prediction only: 2
+reward_outcome only: 7
+action_planning only: 0
+reward_prediction + reward_outcome only: 13
+reward_prediction + action_planning only: 1
+reward_outcome + action_planning only: 0
+all three: 8
+none: 2
+
+reward_prediction and reward_outcome
+reward_prediction only: 3
+reward_outcome only: 7
+reward_prediction + reward_outcome: 21
+none: 2
+
+reward_prediction and action_planning
+reward_prediction only: 15
+action_planning only: 0
+reward_prediction + action_planning: 9
+none: 9
+
+reward_outcome and action_planning
+reward_outcome only: 20
+action_planning only: 1
+reward_outcome + action_planning: 8
+none: 4
+Tony_21Dec15_block1
+reward_prediction only: 1
+reward_outcome only: 1
+action_planning only: 0
+reward_prediction + reward_outcome only: 5
+reward_prediction + action_planning only: 1
+reward_outcome + action_planning only: 2
+all three: 17
+none: 1
+
+reward_prediction and reward_outcome
+reward_prediction only: 2
+reward_outcome only: 3
+reward_prediction + reward_outcome: 22
+none: 1
+
+reward_prediction and action_planning
+reward_prediction only: 6
+action_planning only: 2
+reward_prediction + action_planning: 18
+none: 2
+
+reward_outcome and action_planning
+reward_outcome only: 6
+action_planning only: 1
+reward_outcome + action_planning: 19
+none: 2
+Tony_22Dec15_block1
+reward_prediction only: 2
+reward_outcome only: 1
+action_planning only: 0
+reward_prediction + reward_outcome only: 15
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 22
+none: 1
+
+reward_prediction and reward_outcome
+reward_prediction only: 2
+reward_outcome only: 1
+reward_prediction + reward_outcome: 37
+none: 1
+
+reward_prediction and action_planning
+reward_prediction only: 17
+action_planning only: 0
+reward_prediction + action_planning: 22
+none: 2
+
+reward_outcome and action_planning
+reward_outcome only: 16
+action_planning only: 0
+reward_outcome + action_planning: 22
+none: 3
+Tony_28Dec15_block1
+reward_prediction only: 0
+reward_outcome only: 1
+action_planning only: 0
+reward_prediction + reward_outcome only: 20
+reward_prediction + action_planning only: 1
+reward_outcome + action_planning only: 0
+all three: 18
+none: 0
+
+reward_prediction and reward_outcome
+reward_prediction only: 1
+reward_outcome only: 1
+reward_prediction + reward_outcome: 38
+none: 0
+
+reward_prediction and action_planning
+reward_prediction only: 20
+action_planning only: 0
+reward_prediction + action_planning: 19
+none: 1
+
+reward_outcome and action_planning
+reward_outcome only: 21
+action_planning only: 1
+reward_outcome + action_planning: 18
+none: 0
+Tony_29Jan16_block1
+reward_prediction only: 0
+reward_outcome only: 15
+action_planning only: 0
+reward_prediction + reward_outcome only: 18
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 1
+all three: 5
+none: 4
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 16
+reward_prediction + reward_outcome: 23
+none: 4
+
+reward_prediction and action_planning
+reward_prediction only: 18
+action_planning only: 1
+reward_prediction + action_planning: 5
+none: 19
+
+reward_outcome and action_planning
+reward_outcome only: 33
+action_planning only: 0
+reward_outcome + action_planning: 6
+none: 4
+Tony_02Feb16_block1
+reward_prediction only: 4
+reward_outcome only: 14
+action_planning only: 1
+reward_prediction + reward_outcome only: 1
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 17
+
+reward_prediction and reward_outcome
+reward_prediction only: 4
+reward_outcome only: 14
+reward_prediction + reward_outcome: 1
+none: 18
+
+reward_prediction and action_planning
+reward_prediction only: 5
+action_planning only: 1
+reward_prediction + action_planning: 0
+none: 31
+
+reward_outcome and action_planning
+reward_outcome only: 15
+action_planning only: 1
+reward_outcome + action_planning: 0
+none: 21
+Tony_03Feb16_block1
+reward_prediction only: 10
+reward_outcome only: 17
+action_planning only: 0
+reward_prediction + reward_outcome only: 21
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 10
+
+reward_prediction and reward_outcome
+reward_prediction only: 10
+reward_outcome only: 17
+reward_prediction + reward_outcome: 21
+none: 10
+
+reward_prediction and action_planning
+reward_prediction only: 31
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 27
+
+reward_outcome and action_planning
+reward_outcome only: 38
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 20
+Tony_04Feb16_block1
+reward_prediction only: 0
+reward_outcome only: 2
+action_planning only: 0
+reward_prediction + reward_outcome only: 1
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 55
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 2
+reward_prediction + reward_outcome: 1
+none: 55
+
+reward_prediction and action_planning
+reward_prediction only: 1
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 57
+
+reward_outcome and action_planning
+reward_outcome only: 3
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 55
+Tony_04Mar16_block1
+reward_prediction only: 0
+reward_outcome only: 0
+action_planning only: 0
+reward_prediction + reward_outcome only: 20
+reward_prediction + action_planning only: 2
+reward_outcome + action_planning only: 1
+all three: 51
+none: 0
+
+reward_prediction and reward_outcome
+reward_prediction only: 2
+reward_outcome only: 1
+reward_prediction + reward_outcome: 71
+none: 0
+
+reward_prediction and action_planning
+reward_prediction only: 20
+action_planning only: 1
+reward_prediction + action_planning: 53
+none: 0
+
+reward_outcome and action_planning
+reward_outcome only: 20
+action_planning only: 2
+reward_outcome + action_planning: 52
+none: 0
+Tony_07Mar16_block1
+reward_prediction only: 0
+reward_outcome only: 6
+action_planning only: 0
+reward_prediction + reward_outcome only: 40
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 4
+none: 0
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 6
+reward_prediction + reward_outcome: 44
+none: 0
+
+reward_prediction and action_planning
+reward_prediction only: 40
+action_planning only: 0
+reward_prediction + action_planning: 4
+none: 6
+
+reward_outcome and action_planning
+reward_outcome only: 46
+action_planning only: 0
+reward_outcome + action_planning: 4
+none: 0
+Tony_09Mar16_block1
+reward_prediction only: 0
+reward_outcome only: 0
+action_planning only: 0
+reward_prediction + reward_outcome only: 7
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 42
+none: 0
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 0
+reward_prediction + reward_outcome: 49
+none: 0
+
+reward_prediction and action_planning
+reward_prediction only: 7
+action_planning only: 0
+reward_prediction + action_planning: 42
+none: 0
+
+reward_outcome and action_planning
+reward_outcome only: 7
+action_planning only: 0
+reward_outcome + action_planning: 42
+none: 0
+Tony_11Mar16_block1
+reward_prediction only: 1
+reward_outcome only: 0
+action_planning only: 0
+reward_prediction + reward_outcome only: 11
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 32
+none: 0
+
+reward_prediction and reward_outcome
+reward_prediction only: 1
+reward_outcome only: 0
+reward_prediction + reward_outcome: 43
+none: 0
+
+reward_prediction and action_planning
+reward_prediction only: 12
+action_planning only: 0
+reward_prediction + action_planning: 32
+none: 0
+
+reward_outcome and action_planning
+reward_outcome only: 11
+action_planning only: 0
+reward_outcome + action_planning: 32
+none: 1
+Gin_01Sep15_block1
+reward_prediction only: 0
+reward_outcome only: 7
+action_planning only: 2
+reward_prediction + reward_outcome only: 3
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 1
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 7
+reward_prediction + reward_outcome: 3
+none: 3
+
+reward_prediction and action_planning
+reward_prediction only: 3
+action_planning only: 2
+reward_prediction + action_planning: 0
+none: 8
+
+reward_outcome and action_planning
+reward_outcome only: 10
+action_planning only: 2
+reward_outcome + action_planning: 0
+none: 1
+Gin_02Sep15_block1
+reward_prediction only: 1
+reward_outcome only: 15
+action_planning only: 0
+reward_prediction + reward_outcome only: 1
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 14
+
+reward_prediction and reward_outcome
+reward_prediction only: 1
+reward_outcome only: 15
+reward_prediction + reward_outcome: 1
+none: 14
+
+reward_prediction and action_planning
+reward_prediction only: 2
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 29
+
+reward_outcome and action_planning
+reward_outcome only: 16
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 15
+Gin_03Sep15_block1
+reward_prediction only: 7
+reward_outcome only: 2
+action_planning only: 0
+reward_prediction + reward_outcome only: 2
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 6
+
+reward_prediction and reward_outcome
+reward_prediction only: 7
+reward_outcome only: 2
+reward_prediction + reward_outcome: 2
+none: 6
+
+reward_prediction and action_planning
+reward_prediction only: 9
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 8
+
+reward_outcome and action_planning
+reward_outcome only: 4
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 13
+Gin_04Sep15_block1
+reward_prediction only: 0
+reward_outcome only: 0
+action_planning only: 0
+reward_prediction + reward_outcome only: 0
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 12
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 0
+reward_prediction + reward_outcome: 0
+none: 12
+
+reward_prediction and action_planning
+reward_prediction only: 0
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 12
+
+reward_outcome and action_planning
+reward_outcome only: 0
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 12
+Gin_08Sep15_block1
+reward_prediction only: 0
+reward_outcome only: 0
+action_planning only: 0
+reward_prediction + reward_outcome only: 0
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 8
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 0
+reward_prediction + reward_outcome: 0
+none: 8
+
+reward_prediction and action_planning
+reward_prediction only: 0
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 8
+
+reward_outcome and action_planning
+reward_outcome only: 0
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 8
+Gin_14Sep15_block1
+reward_prediction only: 0
+reward_outcome only: 2
+action_planning only: 0
+reward_prediction + reward_outcome only: 1
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 7
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 2
+reward_prediction + reward_outcome: 1
+none: 7
+
+reward_prediction and action_planning
+reward_prediction only: 1
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 9
+
+reward_outcome and action_planning
+reward_outcome only: 3
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 7
+Gin_16Sep15_block1
+reward_prediction only: 37
+reward_outcome only: 0
+action_planning only: 0
+reward_prediction + reward_outcome only: 0
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 4
+
+reward_prediction and reward_outcome
+reward_prediction only: 37
+reward_outcome only: 0
+reward_prediction + reward_outcome: 0
+none: 4
+
+reward_prediction and action_planning
+reward_prediction only: 37
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 4
+
+reward_outcome and action_planning
+reward_outcome only: 0
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 41
+Gin_17Sep15_block1
+reward_prediction only: 1
+reward_outcome only: 2
+action_planning only: 1
+reward_prediction + reward_outcome only: 0
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 19
+
+reward_prediction and reward_outcome
+reward_prediction only: 1
+reward_outcome only: 2
+reward_prediction + reward_outcome: 0
+none: 20
+
+reward_prediction and action_planning
+reward_prediction only: 1
+action_planning only: 1
+reward_prediction + action_planning: 0
+none: 21
+
+reward_outcome and action_planning
+reward_outcome only: 2
+action_planning only: 1
+reward_outcome + action_planning: 0
+none: 20
+Gin_21Sep15_block1
+reward_prediction only: 3
+reward_outcome only: 3
+action_planning only: 0
+reward_prediction + reward_outcome only: 19
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 1
+
+reward_prediction and reward_outcome
+reward_prediction only: 3
+reward_outcome only: 3
+reward_prediction + reward_outcome: 19
+none: 1
+
+reward_prediction and action_planning
+reward_prediction only: 22
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 4
+
+reward_outcome and action_planning
+reward_outcome only: 22
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 4
+Gin_22Sep15_block1
+reward_prediction only: 0
+reward_outcome only: 4
+action_planning only: 0
+reward_prediction + reward_outcome only: 23
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 0
+
+reward_prediction and reward_outcome
+reward_prediction only: 0
+reward_outcome only: 4
+reward_prediction + reward_outcome: 23
+none: 0
+
+reward_prediction and action_planning
+reward_prediction only: 23
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 4
+
+reward_outcome and action_planning
+reward_outcome only: 27
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 0
+Gin_30Sep15_block1
+reward_prediction only: 1
+reward_outcome only: 1
+action_planning only: 0
+reward_prediction + reward_outcome only: 40
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 7
+
+reward_prediction and reward_outcome
+reward_prediction only: 1
+reward_outcome only: 1
+reward_prediction + reward_outcome: 40
+none: 7
+
+reward_prediction and action_planning
+reward_prediction only: 41
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 8
+
+reward_outcome and action_planning
+reward_outcome only: 41
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 8
+Gin_06Oct15_block1
+reward_prediction only: 2
+reward_outcome only: 2
+action_planning only: 0
+reward_prediction + reward_outcome only: 3
+reward_prediction + action_planning only: 0
+reward_outcome + action_planning only: 0
+all three: 0
+none: 6
+
+reward_prediction and reward_outcome
+reward_prediction only: 2
+reward_outcome only: 2
+reward_prediction + reward_outcome: 3
+none: 6
+
+reward_prediction and action_planning
+reward_prediction only: 5
+action_planning only: 0
+reward_prediction + action_planning: 0
+none: 8
+
+reward_outcome and action_planning
+reward_outcome only: 5
+action_planning only: 0
+reward_outcome + action_planning: 0
+none: 8

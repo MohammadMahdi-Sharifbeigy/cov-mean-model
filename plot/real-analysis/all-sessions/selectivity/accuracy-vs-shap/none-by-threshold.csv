@@ -1,0 +1,16 @@
+group,threshold,none,units,none_%,rho_none_trials
+all-sessions,main (5),462,1124,41.1,-0.75
+tony-sessions,main (5),269,854,31.5,-0.87
+gin-sessions,main (5),193,270,71.48,-0.79
+all-sessions,3,194,1124,17.26,-0.69
+tony-sessions,3,109,854,12.76,-0.8
+gin-sessions,3,85,270,31.48,-0.56
+all-sessions,4,332,1124,29.54,-0.75
+tony-sessions,4,181,854,21.19,-0.86
+gin-sessions,4,151,270,55.93,-0.7
+all-sessions,5,462,1124,41.1,-0.75
+tony-sessions,5,269,854,31.5,-0.87
+gin-sessions,5,193,270,71.48,-0.79
+all-sessions,knee,599,1124,53.29,-0.48
+tony-sessions,knee,507,854,59.37,-0.81
+gin-sessions,knee,92,270,34.07,-0.63

@@ -170,16 +170,20 @@ def _source_files(folder):
 
 def _selectivity(folder):
     """SHAP and selectivity arrays, or None unless every file is present (results still being written).
-    min_effect is the standardized-effect threshold the selectivity analysis used (thresholds.pkl)."""
+    min_effect is the standardized-effect threshold the selectivity analysis used (thresholds.pkl): a number, or "knee" with
+    the threshold of every variable in min_effect_by_variable."""
     path = {k: folder / f for k, f in _SELECTIVITY_FILES.items()}
     if not all(p.exists() for p in path.values()):
         return None
+    min_effect = _load(path["thresholds"])["min_effect"]
+    threshold = {"min_effect": float(min_effect)} if min_effect != "knee" else {
+        "min_effect": "knee", "min_effect_by_variable": np.asarray(_load(folder / "selectivity" / "min_effect_by_variable.pkl"), float)}
     return {"shap_z": np.asarray(_load(path["shap_z"]), float).mean(axis=0),
             "effect": np.asarray(_load(path["effect"]), float),
             "q": np.asarray(_load(path["q"]), float),
             "significant": np.asarray(_load(path["significant"]), bool),
             "classes": np.asarray(_load(path["classes"]), bool),
-            "min_effect": float(_load(path["thresholds"])["min_effect"])}
+            **threshold}
 
 
 def _load(path):
@@ -234,6 +238,19 @@ def load_session(session, root=CACHE_ROOT, derived_root=DERIVED_ROOT):
     return data
 
 
+def set_selectivity_threshold(data, min_effect, root=CACHE_ROOT):
+    """Select the units of the loaded sessions ({name: load_session(name)}) with this threshold instead of the one the analysis
+    was saved with: a number, or "knee" for the pooled knee of the session's monkey. Changes `data` only, not the cache."""
+    from src.helper_functions import selectivity_thresholds
+    selectivity = {name: d["selectivity"] for name, d in data.items() if d["selectivity"] is not None}
+    thresholds = selectivity_thresholds({name: s["effect"] for name, s in selectivity.items()}, min_effect)
+    for name, s in selectivity.items():
+        alpha = _load(Path(root) / name / _SELECTIVITY_FILES["thresholds"])["alpha"]
+        s["min_effect"], s["min_effect_by_variable"] = min_effect, thresholds[name]
+        s["significant"] = (s["q"] < alpha) & (s["effect"] >= thresholds[name][:, None])
+        s["classes"] = np.array([s["significant"][[VARIABLES.index(v) for v in members]].any(axis=0) for members in CLASSES.values()])
+
+
 def load_trials(session, root=CACHE_ROOT):
     """Cleaned trials written by export_trials, or None when trials.pkl is missing."""
     path = Path(root) / session / "trials.pkl"
@@ -263,21 +280,33 @@ def export_trials(sessions, task_var_names, position_var_names, bin_times, root=
 ACCURACY_MEASURES = ("ratio", "relative", "difference", "effect_size", "z_score")
 
 
-def unit_accuracy_and_shap(root=CACHE_ROOT):
+def unit_accuracy_and_shap(root=CACHE_ROOT, min_effect=None):
     """One row per unit of every session with metrics and selectivity results, read from the cache.
 
     How much better the mean model predicts the unit than the baseline (held-out correlation r, all folds):
     ratio = r_mean / r_baseline, relative = (r_mean - r_baseline) / |r_baseline|, difference = r_mean - r_baseline,
     effect_size = mean / SD over trials of the trial-wise difference, z_score = effect_size * sqrt(trials), which therefore
     grows with the number of trials by itself. shap_sum = null-standardized SHAP effect size summed over the 10 variables.
-    none = selective for no reward-prediction, reward-outcome or action-planning variable (movement does not count)."""
+    none = selective for no reward-prediction, reward-outcome or action-planning variable (movement does not count): with the
+    saved classes of the selectivity analysis, or, with min_effect given, for that standardized-effect threshold (a number, or "knee": the
+    pooled knee of the unit's monkey)."""
+    from src.helper_functions import selectivity_thresholds
+    task = [VARIABLES.index(v) for c, members in CLASSES.items() if c != "movement" for v in members]
     tables = []
-    for session in list_sessions("all", need="selectivity", root=root):
+    sessions = list_sessions("all", need="selectivity", root=root)
+    if min_effect is not None:
+        thresholds = selectivity_thresholds(
+            {s: np.asarray(_load(Path(root) / s / _SELECTIVITY_FILES["effect"]), float) for s in sessions}, min_effect)
+    for session in sessions:
         folder = Path(root) / session
         r_base, r_mean = (np.asarray(_load(folder / f"correlation_unit_valid_{m}.pkl"), float) for m in ("baseline", "mean"))
         t_base, t_mean = (np.asarray(_load(folder / f"correlation_trial_valid_{m}.pkl"), float) for m in ("baseline", "mean"))
         effect = np.asarray(_load(folder / _SELECTIVITY_FILES["effect"]), float)
-        classes = np.asarray(_load(folder / _SELECTIVITY_FILES["classes"]), bool)
+        if min_effect is None:
+            selective = np.asarray(_load(folder / _SELECTIVITY_FILES["classes"]), bool)[1:]
+        else:
+            q, alpha = _load(folder / _SELECTIVITY_FILES["q"]), _load(folder / _SELECTIVITY_FILES["thresholds"])["alpha"]
+            selective = ((np.asarray(q) < alpha) & (effect >= thresholds[session][:, None]))[task]
         gain = t_mean - t_base
         effect_size = np.nanmean(gain, axis=1) / np.nanstd(gain, axis=1, ddof=1)
         tables.append(pd.DataFrame({
@@ -285,7 +314,7 @@ def unit_accuracy_and_shap(root=CACHE_ROOT):
             "r_baseline": r_base, "r_mean": r_mean, "ratio": r_mean / r_base,
             "relative": (r_mean - r_base) / np.abs(r_base), "difference": r_mean - r_base, "effect_size": effect_size,
             "z_score": effect_size * np.sqrt(gain.shape[1]), "shap_sum": np.nansum(effect, axis=0),
-            "none": ~classes[1:].any(axis=0)}))
+            "none": ~selective.any(axis=0)}))
     return pd.concat(tables, ignore_index=True)
 
 

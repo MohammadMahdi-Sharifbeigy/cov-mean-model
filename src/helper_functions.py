@@ -1261,6 +1261,22 @@ def find_knee(effect, min_points=3, min_slope_ratio=2.0):
             "gain": 1.0 - sse / sse_single if sse_single > 0 else 0.0}
 
 
+def selectivity_thresholds(effects, min_effect):
+    """Minimum effect size of every variable for every session, from {session name: (variables, units) effect sizes}.
+
+    min_effect: a number, the same for every variable and session, or "knee": the knee (find_knee) of the ranked curve of
+    all units of the session's monkey (the name before the first "_"); a variable without a knee has no selective unit (inf).
+    """
+    if min_effect != "knee":
+        return {name: np.full(len(effect), float(min_effect)) for name, effect in effects.items()}
+    monkey = lambda name: name.split("_")[0]
+    knees = {}
+    for m in {monkey(name) for name in effects}:
+        pooled = np.concatenate([effect for name, effect in effects.items() if monkey(name) == m], axis=1)
+        knees[m] = np.array([np.inf if (knee := find_knee(e)) is None else knee["effect"] for e in pooled])
+    return {name: knees[monkey(name)] for name in effects}
+
+
 def compute_fold_metrics(Conf, Y_folds, Y_hat_folds):
     """Metrics of a model over the folds of one session. Y_folds / Y_hat_folds: one (trials, bins, units) array per fold.
     Returns the trial-level correlation, R2 and MSE of all folds side by side (units x trials) and the unit-level

@@ -1,25 +1,121 @@
-group,class combination,n_units,fraction
-all-sessions,reward_prediction only,103,0.09163701067615658
-all-sessions,reward_outcome only,55,0.04893238434163701
-all-sessions,action_planning only,66,0.05871886120996441
-all-sessions,reward_prediction + reward_outcome only,29,0.025800711743772242
-all-sessions,reward_prediction + action_planning only,70,0.06227758007117438
-all-sessions,reward_outcome + action_planning only,20,0.017793594306049824
-all-sessions,all three,51,0.045373665480427046
-all-sessions,none,730,0.6494661921708185
-tony-sessions,reward_prediction only,81,0.09484777517564402
-tony-sessions,reward_outcome only,47,0.05503512880562061
-tony-sessions,action_planning only,58,0.06791569086651054
-tony-sessions,reward_prediction + reward_outcome only,27,0.03161592505854801
-tony-sessions,reward_prediction + action_planning only,78,0.09133489461358314
-tony-sessions,reward_outcome + action_planning only,19,0.02224824355971897
-tony-sessions,all three,37,0.04332552693208431
-tony-sessions,none,507,0.5936768149882904
-gin-sessions,reward_prediction only,11,0.040740740740740744
-gin-sessions,reward_outcome only,43,0.15925925925925927
-gin-sessions,action_planning only,10,0.037037037037037035
-gin-sessions,reward_prediction + reward_outcome only,42,0.15555555555555556
-gin-sessions,reward_prediction + action_planning only,1,0.003703703703703704
-gin-sessions,reward_outcome + action_planning only,12,0.044444444444444446
-gin-sessions,all three,59,0.21851851851851853
-gin-sessions,none,92,0.34074074074074073
+threshold,group,class combination,n_units,fraction
+main (5),all-sessions,reward_prediction only,47,0.04181494661921708
+main (5),all-sessions,reward_outcome only,311,0.27669039145907476
+main (5),all-sessions,action_planning only,12,0.010676156583629894
+main (5),all-sessions,reward_prediction + reward_outcome only,140,0.12455516014234876
+main (5),all-sessions,reward_prediction + action_planning only,16,0.014234875444839857
+main (5),all-sessions,reward_outcome + action_planning only,39,0.03469750889679715
+main (5),all-sessions,all three,97,0.08629893238434164
+main (5),all-sessions,none,462,0.4110320284697509
+3,all-sessions,reward_prediction only,82,0.07295373665480427
+3,all-sessions,reward_outcome only,223,0.19839857651245552
+3,all-sessions,action_planning only,10,0.008896797153024912
+3,all-sessions,reward_prediction + reward_outcome only,323,0.2873665480427046
+3,all-sessions,reward_prediction + action_planning only,11,0.009786476868327402
+3,all-sessions,reward_outcome + action_planning only,23,0.020462633451957295
+3,all-sessions,all three,258,0.22953736654804271
+3,all-sessions,none,194,0.17259786476868327
+4,all-sessions,reward_prediction only,60,0.05338078291814947
+4,all-sessions,reward_outcome only,288,0.25622775800711745
+4,all-sessions,action_planning only,10,0.008896797153024912
+4,all-sessions,reward_prediction + reward_outcome only,229,0.20373665480427047
+4,all-sessions,reward_prediction + action_planning only,12,0.010676156583629894
+4,all-sessions,reward_outcome + action_planning only,38,0.033807829181494664
+4,all-sessions,all three,155,0.13790035587188612
+4,all-sessions,none,332,0.29537366548042704
+5,all-sessions,reward_prediction only,47,0.04181494661921708
+5,all-sessions,reward_outcome only,311,0.27669039145907476
+5,all-sessions,action_planning only,12,0.010676156583629894
+5,all-sessions,reward_prediction + reward_outcome only,140,0.12455516014234876
+5,all-sessions,reward_prediction + action_planning only,16,0.014234875444839857
+5,all-sessions,reward_outcome + action_planning only,39,0.03469750889679715
+5,all-sessions,all three,97,0.08629893238434164
+5,all-sessions,none,462,0.4110320284697509
+knee,all-sessions,reward_prediction only,92,0.08185053380782918
+knee,all-sessions,reward_outcome only,90,0.0800711743772242
+knee,all-sessions,action_planning only,68,0.060498220640569395
+knee,all-sessions,reward_prediction + reward_outcome only,69,0.06138790035587188
+knee,all-sessions,reward_prediction + action_planning only,79,0.07028469750889679
+knee,all-sessions,reward_outcome + action_planning only,31,0.027580071174377226
+knee,all-sessions,all three,96,0.08540925266903915
+knee,all-sessions,none,599,0.5329181494661922
+main (5),tony-sessions,reward_prediction only,42,0.04918032786885246
+main (5),tony-sessions,reward_outcome only,268,0.31381733021077285
+main (5),tony-sessions,action_planning only,12,0.01405152224824356
+main (5),tony-sessions,reward_prediction + reward_outcome only,111,0.12997658079625293
+main (5),tony-sessions,reward_prediction + action_planning only,16,0.01873536299765808
+main (5),tony-sessions,reward_outcome + action_planning only,39,0.04566744730679157
+main (5),tony-sessions,all three,97,0.11358313817330211
+main (5),tony-sessions,none,269,0.3149882903981265
+3,tony-sessions,reward_prediction only,30,0.0351288056206089
+3,tony-sessions,reward_outcome only,185,0.21662763466042154
+3,tony-sessions,action_planning only,7,0.00819672131147541
+3,tony-sessions,reward_prediction + reward_outcome only,231,0.27049180327868855
+3,tony-sessions,reward_prediction + action_planning only,11,0.01288056206088993
+3,tony-sessions,reward_outcome + action_planning only,23,0.026932084309133488
+3,tony-sessions,all three,258,0.30210772833723654
+3,tony-sessions,none,109,0.12763466042154567
+4,tony-sessions,reward_prediction only,37,0.04332552693208431
+4,tony-sessions,reward_outcome only,244,0.2857142857142857
+4,tony-sessions,action_planning only,10,0.0117096018735363
+4,tony-sessions,reward_prediction + reward_outcome only,177,0.20725995316159251
+4,tony-sessions,reward_prediction + action_planning only,12,0.01405152224824356
+4,tony-sessions,reward_outcome + action_planning only,38,0.04449648711943794
+4,tony-sessions,all three,155,0.18149882903981265
+4,tony-sessions,none,181,0.21194379391100704
+5,tony-sessions,reward_prediction only,42,0.04918032786885246
+5,tony-sessions,reward_outcome only,268,0.31381733021077285
+5,tony-sessions,action_planning only,12,0.01405152224824356
+5,tony-sessions,reward_prediction + reward_outcome only,111,0.12997658079625293
+5,tony-sessions,reward_prediction + action_planning only,16,0.01873536299765808
+5,tony-sessions,reward_outcome + action_planning only,39,0.04566744730679157
+5,tony-sessions,all three,97,0.11358313817330211
+5,tony-sessions,none,269,0.3149882903981265
+knee,tony-sessions,reward_prediction only,81,0.09484777517564402
+knee,tony-sessions,reward_outcome only,47,0.05503512880562061
+knee,tony-sessions,action_planning only,58,0.06791569086651054
+knee,tony-sessions,reward_prediction + reward_outcome only,27,0.03161592505854801
+knee,tony-sessions,reward_prediction + action_planning only,78,0.09133489461358314
+knee,tony-sessions,reward_outcome + action_planning only,19,0.02224824355971897
+knee,tony-sessions,all three,37,0.04332552693208431
+knee,tony-sessions,none,507,0.5936768149882904
+main (5),gin-sessions,reward_prediction only,5,0.018518518518518517
+main (5),gin-sessions,reward_outcome only,43,0.15925925925925927
+main (5),gin-sessions,action_planning only,0,0.0
+main (5),gin-sessions,reward_prediction + reward_outcome only,29,0.10740740740740741
+main (5),gin-sessions,reward_prediction + action_planning only,0,0.0
+main (5),gin-sessions,reward_outcome + action_planning only,0,0.0
+main (5),gin-sessions,all three,0,0.0
+main (5),gin-sessions,none,193,0.7148148148148148
+3,gin-sessions,reward_prediction only,52,0.1925925925925926
+3,gin-sessions,reward_outcome only,38,0.14074074074074075
+3,gin-sessions,action_planning only,3,0.011111111111111112
+3,gin-sessions,reward_prediction + reward_outcome only,92,0.34074074074074073
+3,gin-sessions,reward_prediction + action_planning only,0,0.0
+3,gin-sessions,reward_outcome + action_planning only,0,0.0
+3,gin-sessions,all three,0,0.0
+3,gin-sessions,none,85,0.3148148148148148
+4,gin-sessions,reward_prediction only,23,0.08518518518518518
+4,gin-sessions,reward_outcome only,44,0.16296296296296298
+4,gin-sessions,action_planning only,0,0.0
+4,gin-sessions,reward_prediction + reward_outcome only,52,0.1925925925925926
+4,gin-sessions,reward_prediction + action_planning only,0,0.0
+4,gin-sessions,reward_outcome + action_planning only,0,0.0
+4,gin-sessions,all three,0,0.0
+4,gin-sessions,none,151,0.5592592592592592
+5,gin-sessions,reward_prediction only,5,0.018518518518518517
+5,gin-sessions,reward_outcome only,43,0.15925925925925927
+5,gin-sessions,action_planning only,0,0.0
+5,gin-sessions,reward_prediction + reward_outcome only,29,0.10740740740740741
+5,gin-sessions,reward_prediction + action_planning only,0,0.0
+5,gin-sessions,reward_outcome + action_planning only,0,0.0
+5,gin-sessions,all three,0,0.0
+5,gin-sessions,none,193,0.7148148148148148
+knee,gin-sessions,reward_prediction only,11,0.040740740740740744
+knee,gin-sessions,reward_outcome only,43,0.15925925925925927
+knee,gin-sessions,action_planning only,10,0.037037037037037035
+knee,gin-sessions,reward_prediction + reward_outcome only,42,0.15555555555555556
+knee,gin-sessions,reward_prediction + action_planning only,1,0.003703703703703704
+knee,gin-sessions,reward_outcome + action_planning only,12,0.044444444444444446
+knee,gin-sessions,all three,59,0.21851851851851853
+knee,gin-sessions,none,92,0.34074074074074073

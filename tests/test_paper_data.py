@@ -186,6 +186,40 @@ def test_load_session_fills_shared_and_selectivity(tmp_path):
     assert s["min_effect"] == 4                                  # read from selectivity/thresholds.pkl
 
 
+def test_load_session_with_the_knee_threshold(tmp_path):
+    src = tmp_path / "src"
+    make_session(src, "Tony_A")
+    make_selectivity(src / "Tony_A", min_effect="knee")
+    _dump(src / "Tony_A" / "selectivity" / "min_effect_by_variable.pkl", np.arange(10.0))
+    s = load_session("Tony_A", root=src, derived_root=tmp_path / "derived")["selectivity"]
+    assert s["min_effect"] == "knee" and s["min_effect_by_variable"].tolist() == list(range(10))
+
+
+def test_set_selectivity_threshold_replaces_the_saved_classes(tmp_path):
+    from src.helper_functions import selectivity_thresholds
+    from src.paper_data import set_selectivity_threshold
+    src, data, rng = tmp_path / "src", {}, np.random.default_rng(3)
+    names = ("Tony_A", "Tony_B", "Gin_A")
+    for name in names:
+        make_session(src, name, selectivity=True)                             # saved with threshold 5
+        sel = src / name / "selectivity"
+        _dump(sel / "variable_selectivity_standardized_null.pkl", rng.exponential(3, (10, U)))
+        _dump(sel / "variable_selectivity_q.pkl", rng.choice([0.01, 0.2], (10, U), p=[.8, .2]))
+        data[name] = load_session(name, root=src, derived_root=tmp_path / "derived")
+    effects = {n: data[n]["selectivity"]["effect"] for n in names}
+    for threshold in (3, "knee"):
+        set_selectivity_threshold(data, threshold, root=src)
+        for n in names:
+            s, t = data[n]["selectivity"], selectivity_thresholds(effects, threshold)[n]
+            significant = (s["q"] < .05) & (s["effect"] >= t[:, None])
+            assert s["min_effect"] == threshold and s["min_effect_by_variable"].tolist() == t.tolist()
+            assert np.array_equal(s["significant"], significant)
+            assert np.array_equal(s["classes"], [significant[:4].any(0), significant[[5, 9, 6]].any(0), significant[7], significant[[4, 8]].any(0)])
+    data["Gin_A"]["selectivity"] = None                                        # a session without selectivity results stays as it is
+    set_selectivity_threshold(data, 4, root=src)
+    assert data["Gin_A"]["selectivity"] is None and data["Tony_A"]["selectivity"]["min_effect"] == 4
+
+
 def test_list_sessions_orders_by_monkey_date_block(tmp_path):
     names = ["Tony_04Mar16_block1", "Tony_02Dec15_block3", "Gin_30Sep15_block1", "Tony_04Dec15_block10",
              "Tony_02Feb16_block1", "Tony_02Dec15_block1", "Gin_01Sep15_block1", "Tony_04Dec15_block2"]

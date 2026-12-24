@@ -7,8 +7,9 @@ from itertools import combinations
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from scipy.special import expit
-from scipy.stats import wilcoxon
+from scipy.stats import spearmanr, wilcoxon
 from statsmodels.stats.multitest import multipletests
 
 CACHE_ROOT = Path("cache/real-analysis")
@@ -257,3 +258,41 @@ def export_trials(sessions, task_var_names, position_var_names, bin_times, root=
         os.replace(tmp, path)
         paths.append(path)
     return paths
+
+
+ACCURACY_MEASURES = ("ratio", "relative", "difference", "effect_size", "z_score")
+
+
+def unit_accuracy_and_shap(root=CACHE_ROOT):
+    """One row per unit of every session with metrics and selectivity results, read from the cache.
+
+    How much better the mean model predicts the unit than the baseline (held-out correlation r, all folds):
+    ratio = r_mean / r_baseline, relative = (r_mean - r_baseline) / |r_baseline|, difference = r_mean - r_baseline,
+    effect_size = mean / SD over trials of the trial-wise difference, z_score = effect_size * sqrt(trials), which therefore
+    grows with the number of trials by itself. shap_sum = null-standardized SHAP effect size summed over the 10 variables.
+    none = selective for no reward-prediction, reward-outcome or action-planning variable (movement does not count)."""
+    tables = []
+    for session in list_sessions("all", need="selectivity", root=root):
+        folder = Path(root) / session
+        r_base, r_mean = (np.asarray(_load(folder / f"correlation_unit_valid_{m}.pkl"), float) for m in ("baseline", "mean"))
+        t_base, t_mean = (np.asarray(_load(folder / f"correlation_trial_valid_{m}.pkl"), float) for m in ("baseline", "mean"))
+        effect = np.asarray(_load(folder / _SELECTIVITY_FILES["effect"]), float)
+        classes = np.asarray(_load(folder / _SELECTIVITY_FILES["classes"]), bool)
+        gain = t_mean - t_base
+        effect_size = np.nanmean(gain, axis=1) / np.nanstd(gain, axis=1, ddof=1)
+        tables.append(pd.DataFrame({
+            "session": session, "monkey": session.split("_")[0], "unit": np.arange(len(r_base)), "n_trials": gain.shape[1],
+            "r_baseline": r_base, "r_mean": r_mean, "ratio": r_mean / r_base,
+            "relative": (r_mean - r_base) / np.abs(r_base), "difference": r_mean - r_base, "effect_size": effect_size,
+            "z_score": effect_size * np.sqrt(gain.shape[1]), "shap_sum": np.nansum(effect, axis=0),
+            "none": ~classes[1:].any(axis=0)}))
+    return pd.concat(tables, ignore_index=True)
+
+
+def accuracy_shap_stats(units, measure, min_units=8):
+    """Spearman correlation of an accuracy measure with shap_sum: over all units, and inside each session (sessions with
+    at least min_units units), where the number of trials is constant and cannot produce the relation."""
+    within = [spearmanr(g[measure], g.shap_sum)[0] for _, g in units.groupby("session") if len(g) >= min_units]
+    return {"rho": float(spearmanr(units[measure], units.shap_sum)[0]),
+            "within_rho": float(np.median(within)) if within else np.nan,
+            "n_positive": int(np.sum(np.array(within) > 0)), "n_sessions": len(within)}

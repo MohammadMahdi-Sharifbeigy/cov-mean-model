@@ -64,7 +64,8 @@ def test_improved_units_mse_lower_is_better():
     assert improved_units([np.full(30, 2.0) + noise], [np.full(30, 1.0) + noise], lower_is_better=True).tolist() == [True]
 
 
-def test_list_sessions_needs(tmp_path):
+def test_list_sessions_needs(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.paper_data.EXCLUDED_SESSIONS", ("Tony_07Dec15_block1",))
     make_session(tmp_path, "Tony_A", selectivity=True)
     make_session(tmp_path, "Tony_B")
     make_session(tmp_path, "Gin_A", selectivity=True)

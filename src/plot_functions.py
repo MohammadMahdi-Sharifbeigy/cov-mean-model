@@ -3937,6 +3937,137 @@ def plot_variable_selectivity_effects(
     return save_figure(fig, filename, filepath)
 
 
+ACCURACY_LABELS = {
+    "ratio": "r mean model / r baseline",
+    "relative": "(r mean model − r baseline) / |r baseline|",
+    "difference": "r mean model − r baseline",
+    "effect_size": "Improvement over baseline\n(correlation, mean / SD over trials)",
+    "z_score": "Improvement over baseline\n(z-score = mean / SD × √trials)",
+}
+_SHAP_SUM_LABEL = "Summed standardized SHAP\n(effect size, 10 variables)"
+_TRIALS_CMAP = mcolors.LinearSegmentedColormap.from_list("trials", ["#9DC6F0", "#3E86CF", "#0B2F66"])
+
+
+def _accuracy_shap_dots(ax, units, measure, max_trials, scale=70):
+    """One dot per unit: area and shade = trials of its session, circle = Tony, diamond = Gin, hollow = "none" unit."""
+    norm = mcolors.Normalize(0, max_trials)
+    for (monkey, none), g in units.groupby(["monkey", "none"]):
+        colors = _TRIALS_CMAP(norm(g.n_trials.to_numpy(float)))
+        ax.scatter(g[measure], g.shap_sum, s=scale * g.n_trials.to_numpy(float) / max_trials, marker=MONKEY_MARKER[monkey],
+                   facecolors="none" if none else colors, edgecolors=colors if none else "white",
+                   linewidths=0.9 if none else 0.4, alpha=0.85)
+    ax.spines[["top", "right"]].set_visible(False)
+
+
+def _clip_to_percentiles(ax, x, low=1, high=99):
+    """x-limits at the given percentiles when single units lie far outside them; the number left out is written on the axis."""
+    lo, hi = np.nanpercentile(x, [low, high])
+    pad = 0.08 * (hi - lo)
+    if np.nanmin(x) < lo - (hi - lo) or np.nanmax(x) > hi + (hi - lo):
+        ax.set_xlim(lo - pad, hi + pad)
+        n_out = int(np.sum((x < lo - pad) | (x > hi + pad)))
+        ax.text(0.99, 0.01, f"{n_out} units outside", transform=ax.transAxes, ha="right", va="bottom", fontsize=7, color="grey")
+
+
+def plot_accuracy_vs_shap(units, measure, title, filename, filepath, max_trials=900, show=False):
+    """Units of one or more sessions: improvement of the mean model over the baseline (x, a column of
+    paper_data.unit_accuracy_and_shap) against the summed null-standardized SHAP effect size (y)."""
+    from scipy.stats import spearmanr
+    from src.paper_data import accuracy_shap_stats
+
+    fig, ax = plt.subplots(figsize=(6.6, 4.8), layout="constrained")
+    _accuracy_shap_dots(ax, units, measure, max_trials)
+    _clip_to_percentiles(ax, units[measure].to_numpy())
+    x = np.array(ax.get_xlim())
+    inside = units[measure].between(*x)
+    ax.plot(x, np.polyval(np.polyfit(units[measure][inside], units.shap_sum[inside], 1), x), color="#444444", lw=1.2, ls="--")
+    ax.set_xlim(x)
+    ax.set_ylim(0, 1.16 * units.shap_sum.max())                    # headroom for the text
+    ax.set_xlabel(ACCURACY_LABELS[measure])
+    ax.set_ylabel(_SHAP_SUM_LABEL)
+
+    n_none, n_sessions = int(units.none.sum()), units.session.nunique()
+    if n_sessions == 1:
+        rho, p = spearmanr(units[measure], units.shap_sum)
+        text = f"Spearman ρ = {rho:.2f}, " + ("P < 0.001" if p < 0.001 else f"P = {p:.2g}")
+        title = f"{title}: {int(units.n_trials.iloc[0])} trials, {len(units)} units, {n_none} none"
+    else:
+        s = accuracy_shap_stats(units, measure)
+        text = (f"Spearman ρ = {s['rho']:.2f} (all units)\nwithin a session: median ρ = {s['within_rho']:.2f}, "
+                f"positive in {s['n_positive']}/{s['n_sessions']}")
+        title = f"{title}: {n_sessions} sessions, {len(units)} units, {n_none} none"
+    ax.text(0.02, 0.98, text, transform=ax.transAxes, ha="left", va="top", fontsize=8.5)
+    fig.suptitle(title, fontsize=11)
+
+    color = lambda n: _TRIALS_CMAP(n / max_trials)
+    dot = lambda **k: plt.Line2D([], [], ls="", **k)
+    trials = [dot(marker="o", color=color(n), markeredgecolor="white", markeredgewidth=0.4, ms=np.sqrt(70 * n / max_trials),
+                  label=f"{n} trials") for n in (100, 300, 600, 900) if n <= max_trials and n_sessions > 1]
+    kinds = [dot(marker="o", color=color(500), ms=6, label="Selective unit"),
+             dot(marker="o", markerfacecolor="none", markeredgecolor=color(500), ms=6, label="None unit")]
+    monkeys = [dot(marker=MONKEY_MARKER[m], color="#777777", ms=6, label=m) for m in ("Tony", "Gin") if m in set(units.monkey)]
+    fig.legend(handles=trials + kinds + monkeys, loc="outside right center", frameon=False, fontsize=8.5)
+    if show:
+        plt.show()
+    return save_figure(fig, filename, filepath, dpi=200)
+
+
+def plot_accuracy_measures_vs_shap(units, title, filename, filepath, max_trials=900, show=False):
+    """The same units for every way of comparing the mean model with the baseline (paper_data.ACCURACY_MEASURES)."""
+    from src.paper_data import ACCURACY_MEASURES, accuracy_shap_stats
+
+    names = {"ratio": "Ratio", "relative": "Relative difference", "difference": "Difference", "effect_size": "Effect size",
+             "z_score": "z-score (contains √trials)"}
+    fig, axes = plt.subplots(1, len(ACCURACY_MEASURES), figsize=(3.1 * len(ACCURACY_MEASURES), 3.7), sharey=True, layout="constrained")
+    for ax, measure in zip(axes, ACCURACY_MEASURES):
+        _accuracy_shap_dots(ax, units, measure, max_trials, scale=35)
+        _clip_to_percentiles(ax, units[measure].to_numpy())
+        s = accuracy_shap_stats(units, measure)
+        ax.set_title(f"{names[measure]}\nρ = {s['rho']:.2f}, within session {s['within_rho']:.2f}", fontsize=10)
+        ax.set_xlabel(ACCURACY_LABELS[measure], fontsize=8.5)
+    axes[0].set_ylim(0, None)
+    axes[0].set_ylabel(_SHAP_SUM_LABEL)
+    fig.suptitle(f"{title}: which comparison with the baseline follows SHAP best (larger and darker = more trials, hollow = none)",
+                 fontsize=11)
+    if show:
+        plt.show()
+    return save_figure(fig, filename, filepath, dpi=200)
+
+
+def plot_none_vs_trials(units, title, filename, filepath, measure="effect_size", show=False):
+    """One dot per session: share of "none" units against the number of trials and against the session's median
+    improvement over the baseline. Dot area = number of units."""
+    from scipy.stats import spearmanr
+
+    s = units.groupby(["session", "monkey"], as_index=False).agg(
+        n_trials=("n_trials", "first"), none=("none", "mean"), n_units=("none", "size"), accuracy=(measure, "median"))
+    s = s.sort_values("monkey", ascending=False)                         # Tony before Gin
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 4.1), sharey=True, layout="constrained")
+    labels = ("Trials in the session", f"Session median: {ACCURACY_LABELS[measure].replace('Improvement', 'improvement')}")
+    for ax, column, label in zip(axes, ("n_trials", "accuracy"), labels):
+        lines = []
+        groups = [("All", s)] + list(s.groupby("monkey", sort=False)) if s.monkey.nunique() > 1 else [(s.monkey.iloc[0], s)]
+        for name, g in groups:
+            rho, p = spearmanr(g[column], g.none)
+            lines.append(f"{name}: ρ = {rho:.2f}, " + ("P < 0.001" if p < 0.001 else f"P = {p:.2g}"))
+        for monkey, g in s.groupby("monkey", sort=False):
+            ax.scatter(g[column], 100 * g.none, s=2.2 * g.n_units, marker=MONKEY_MARKER[monkey], color=MONKEY[monkey],
+                       edgecolors="white", linewidths=0.6, label=f"{monkey} ({len(g)} sessions)")
+        ax.text(0.98, 0.98, "\n".join(lines), transform=ax.transAxes, ha="right", va="top", fontsize=8.5)
+        ax.set_xlabel(label)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].set_xlim(0, None)
+    axes[0].set_ylim(-4, 128)                                            # headroom for the text above 100%
+    axes[0].set_yticks(range(0, 101, 20))
+    axes[0].set_ylabel("None units (% of the session's units)")
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="outside right center", frameon=False, fontsize=8.5,
+               title="dot area = units", title_fontsize=8)
+    fig.suptitle(f"{title}: none units against the number of trials (left) and the fit of the mean model (right)", fontsize=11)
+    if show:
+        plt.show()
+    return save_figure(fig, filename, filepath, dpi=200)
+
+
 # ===== paper figures =====
 import matplotlib as mpl
 

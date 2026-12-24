@@ -1,0 +1,16 @@
+group,measure,rho,within_rho,n_positive,n_sessions
+All sessions,ratio,0.56,0.44,28,31
+All sessions,relative,0.53,0.44,28,31
+All sessions,difference,0.69,0.71,30,31
+All sessions,effect_size,0.7,0.67,30,31
+All sessions,z_score,0.8,0.67,30,31
+Tony,ratio,0.6,0.47,18,19
+Tony,relative,0.6,0.47,18,19
+Tony,difference,0.69,0.75,19,19
+Tony,effect_size,0.69,0.72,19,19
+Tony,z_score,0.82,0.72,19,19
+Gin,ratio,0.57,0.36,10,12
+Gin,relative,0.52,0.36,10,12
+Gin,difference,0.66,0.48,11,12
+Gin,effect_size,0.65,0.46,11,12
+Gin,z_score,0.66,0.46,11,12
